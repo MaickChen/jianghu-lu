@@ -243,6 +243,35 @@ const gate = JH.advanceInfo(mid);
 assert(gate.next === "融会", "next realm");
 assert(!gate.missing.some((m) => m.indexOf("心性") === 0), "will no longer blocks 融会 " + gate.missing.join(","));
 
+assert(JH.practiceBacklash({ deviation: 2, hp: -14 }), "deviation backlash");
+assert(JH.practiceBacklash({ poison: 2 }), "poison backlash");
+assert(JH.practiceBacklash({ cold: 2 }), "cold backlash");
+assert(JH.practiceBacklash({ injury: 1, hp: -14 }), "injury backlash");
+assert(!JH.practiceBacklash({ hp: -14, potential: 6 }), "hp cost alone is clean");
+assert(!JH.practiceBacklash({ deviation: 0, clearDeviation: true }), "quelling fire is clean");
+assert(!JH.practiceBacklash({ cold: -2, hp: 6 }), "warming is clean");
+const scroll = JH.EVENTS.find((e) => e.id === "p-scroll");
+const fiery = JH.newGame({ name: "丙", gender: "male", sect: "liehuo", forceJoin: true });
+let sawBacklash = false;
+let sawClean = false;
+for (let i = 0; i < 40 && !(sawBacklash && sawClean); i++) {
+  fiery.attrs.will = 10;
+  fiery.status.deviation = 0;
+  fiery.flags.cleanPractice = 1;
+  const res = JH.resolveChoice(fiery, scroll, "more", null);
+  if (res.backlash) {
+    sawBacklash = true;
+    assert(fiery.status.deviation > 0, "scroll backlash deviation");
+    assert(fiery.attrs.will === 10, "backlash does not raise will");
+  } else {
+    sawClean = true;
+    assert(fiery.status.deviation === 0, "clean scroll");
+    JH.noteCleanPractice(fiery, []);
+    assert(fiery.attrs.will === 11, "clean scroll counts");
+  }
+}
+assert(sawBacklash && sawClean, "both scroll outcomes");
+
 const lines = new Set();
 JH.SECT_ORDER.forEach((id) => {
   const s = JH.newGame({ name: "甲", gender: "female", sect: id, forceJoin: true });

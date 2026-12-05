@@ -1014,7 +1014,8 @@ JH.resolveChoice = function (state, event, choiceId, battle) {
       if (roll <= 0) { branch = list[i]; break; }
     }
   }
-  var applied = JH.applyEffects(state, branch.effects || {}, battle);
+  var effects = branch.effects || {};
+  var applied = JH.applyEffects(state, effects, battle);
   return {
     texts: branch.text || [],
     extra: applied.lines,
@@ -1022,8 +1023,18 @@ JH.resolveChoice = function (state, event, choiceId, battle) {
     cancelFight: applied.cancelFight,
     defeated: applied.defeated,
     go: applied.go,
-    revived: applied.revived
+    revived: applied.revived,
+    backlash: JH.practiceBacklash(effects)
   };
+};
+
+JH.practiceBacklash = function (effects) {
+  if (!effects) return false;
+  if (effects.deviation > 0) return true;
+  if (effects.poison > 0) return true;
+  if (effects.cold > 0) return true;
+  if (effects.injury > 0) return true;
+  return false;
 };
 
 function noteCleanPractice(state, lines) {

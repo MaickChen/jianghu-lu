@@ -579,9 +579,11 @@ var JH = globalThis.JH || (globalThis.JH = {});
             showDeath(false);
             return;
           }
-          var willLines = [];
-          JH.noteCleanPractice(state, willLines);
-          if (willLines[0]) JH.pushLog(state, willLines[0]);
+          if (!result.backlash) {
+            var willLines = [];
+            JH.noteCleanPractice(state, willLines);
+            if (willLines[0]) JH.pushLog(state, willLines[0]);
+          }
           if (result.followFight) startFight(result.followFight, { noEvent: true });
           if (result.go) showTab("world");
           commit("practice", { sect: state.sect, place: state.place, potentialGain: 0 });
