@@ -140,6 +140,22 @@ img { display: block; max-width: 100%; }
 .row:active { background: var(--paper-2); }
 .row .name { font-size: 16px; }
 .row .sub { font-size: 12px; color: var(--ink-3); margin-top: 2px; line-height: 1.45; }
+.item-ico { width: 48px; height: 48px; flex: none; display: block; }
+.item-copy { flex: 1; min-width: 0; text-align: left; }
+.item-hero { display: flex; justify-content: center; margin: 0 0 8px; }
+.item-hero .item-ico { width: 84px; height: 84px; }
+.icon-btn { letter-spacing: 0; font-size: 14px; justify-content: flex-start; padding: 8px 10px; min-height: 68px; }
+.item-btn { display: flex; align-items: center; gap: 10px; width: 100%; }
+.item-btn .n { display: block; font-size: 15px; letter-spacing: 0.04em; }
+.item-btn .u { display: block; margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--ink-3); font-weight: 400; }
+.loot-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.loot-chip { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px 4px 4px; background: rgba(255,252,245,0.75); font-size: 13px; }
+.loot-chip .item-ico { width: 40px; height: 40px; }
+.empty-ico { width: 48px; height: 48px; flex: none; border: 1px dashed var(--line-strong); border-radius: 10px; }
+.slot { justify-content: flex-start; gap: 10px; min-height: 64px; }
+.slot-copy { flex: 1; min-width: 0; text-align: left; }
+.slot-copy .name { display: block; font-size: 15px; }
+.slot-copy .sub { display: block; font-size: 11px; color: var(--ink-3); line-height: 1.35; margin-top: 2px; }
 .tag {
   flex: none;
   font-size: 11px;

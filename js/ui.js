@@ -148,8 +148,12 @@ var JH = globalThis.JH || (globalThis.JH = {});
     }).join(" · ");
     var slots = [["武器", "weapon"], ["防具", "armor"], ["饰品", "accessory"]].map(function (pair) {
       var id = state.equip[pair[1]];
-      var name = id && JH.ITEMS[id] ? JH.ITEMS[id].name : "未佩戴";
-      return "<button class=\"slot\" type=\"button\" data-slot=\"" + pair[1] + "\"><span class=\"k\">" + pair[0] + "</span><span class=\"" + (id ? "" : "empty") + "\">" + esc(name) + "</span></button>";
+      var meta = id && JH.ITEMS[id];
+      var mark = meta ? JH.itemIcon(id) : "<span class=\"empty-ico\"></span>";
+      var name = meta ? meta.name : "未佩戴";
+      var use = meta ? JH.itemUseLine(meta) : "这一格还空着。";
+      return "<button class=\"slot\" type=\"button\" data-slot=\"" + pair[1] + "\">" + mark +
+        "<span class=\"slot-copy\"><span class=\"k\">" + pair[0] + "</span><span class=\"name" + (meta ? "" : " empty") + "\">" + esc(name) + "</span><span class=\"sub\">" + esc(use) + "</span></span></button>";
     }).join("");
     $("screen-char").innerHTML =
       "<div class=\"portrait-panel\"><div class=\"portrait-frame\">" +
@@ -180,7 +184,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
       var qty = it.qty > 1 ? " ×" + it.qty : "";
       var q = meta.quality ? "<span class=\"tag gold\">" + esc(meta.quality) + "</span>" : "";
       var tag = equipped ? "<span class=\"tag ok\">已装备</span>" : q;
-      return "<button class=\"row\" type=\"button\" data-item=\"" + it.id + "\"><span><span class=\"name\">" + esc(meta.name) + qty + "</span><div class=\"sub\">" + esc(meta.desc) + "</div></span>" + tag + "</button>";
+      return "<button class=\"row\" type=\"button\" data-item=\"" + it.id + "\">" + JH.itemIcon(it.id) +
+        "<span class=\"item-copy\"><span class=\"name\">" + esc(meta.name) + qty + "</span><div class=\"sub\">" + esc(JH.itemUseLine(meta)) + "</div></span>" + tag + "</button>";
     }).join("");
     $("screen-bag").innerHTML = "<div class=\"nums\"><span>铜钱 " + state.copper + " 文</span><span>" + state.bag.length + " 种</span></div><div class=\"list\" style=\"margin-top:10px\">" + (rows || "<p class=\"hint\">行囊空空。</p>") + "</div>";
   }
@@ -273,10 +278,12 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var sheet = $("sheet");
     var paras = (opts.paragraphs || []).map(function (p) { return "<p>" + esc(p) + "</p>"; }).join("");
     var buttons = (opts.buttons || []).map(function (b, i) {
-      var cls = b.primary || i === 0 ? "btn btn-ink" : "btn btn-ghost";
-      return "<button class=\"" + cls + "\" type=\"button\" data-act=\"" + esc(b.id) + "\">" + esc(b.label) + "</button>";
+      var cls = b.html ? "btn icon-btn" : (b.primary || i === 0 ? "btn btn-ink" : "btn btn-ghost");
+      var inner = b.html || esc(b.label || "");
+      return "<button class=\"" + cls + "\" type=\"button\" data-act=\"" + esc(b.id) + "\">" + inner + "</button>";
     }).join("");
     sheet.innerHTML = (opts.kicker ? "<div class=\"kicker\">" + esc(opts.kicker) + "</div>" : "") +
+      (opts.mark ? "<div class=\"item-hero\">" + opts.mark + "</div>" : "") +
       (opts.title ? "<h3>" + esc(opts.title) + "</h3>" : "") + paras +
       "<div class=\"sheet-actions\">" + buttons + "</div>";
     $("modal").classList.add("show");
@@ -323,6 +330,27 @@ var JH = globalThis.JH || (globalThis.JH = {});
     p.textContent = text;
     $("log").appendChild(p);
     $("log").scrollTop = $("log").scrollHeight;
+  }
+
+  function appendLoot(ids) {
+    var row = document.createElement("div");
+    row.className = "loot-row";
+    row.innerHTML = ids.map(function (id) {
+      var meta = JH.ITEMS[id];
+      if (!meta) return "";
+      return "<span class=\"loot-chip\">" + JH.itemIcon(id) + "<span>" + esc(meta.name) + "</span></span>";
+    }).join("");
+    $("log").appendChild(row);
+    $("log").scrollTop = $("log").scrollHeight;
+  }
+
+  function itemButton(act, id, tail) {
+    var meta = JH.ITEMS[id];
+    return {
+      id: act,
+      html: "<span class=\"item-btn\">" + JH.itemIcon(id) +
+        "<span class=\"item-copy\"><span class=\"n\">" + esc(meta.name) + esc(tail || "") + "</span><span class=\"u\">" + esc(JH.itemUseLine(meta)) + "</span></span></span>"
+    };
   }
 
   function renderBattleBars() {
@@ -385,6 +413,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var g = JH.finishVictory(state, battle);
     battle.over = "win";
     g.lines.forEach(function (line, i) { appendLog(line, i === 0 ? "sys" : "loot"); });
+    if (g.drops && g.drops.length) appendLoot(g.drops);
     renderBattleBars();
     renderBattleActions();
     commit("combat-resolve", { monsterId: battle.monsterId, result: "win", exp: g.exp, drops: g.drops, combatId: JH.net.combatId || "" });
@@ -616,8 +645,9 @@ var JH = globalThis.JH || (globalThis.JH = {});
     buttons.push({ id: "drop", label: "丢弃" });
     buttons.push({ id: "close", label: "取消" });
     showSheet({
+      mark: JH.itemIcon(id),
       title: meta.name,
-      paragraphs: [meta.desc],
+      paragraphs: [JH.itemUseLine(meta), meta.desc],
       buttons: buttons,
       onAct: function (act) {
         if (act === "close") { hideModal(); return; }
@@ -636,7 +666,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
   function showShop(shopId) {
     var shop = JH.SHOPS[shopId];
     var buttons = shop.goods.map(function (g) {
-      return { id: "buy:" + g.id, label: JH.ITEMS[g.id].name + " · " + g.price + "文" };
+      return itemButton("buy:" + g.id, g.id, " · " + g.price + "文");
     });
     buttons.push({ id: "close", label: "离开", primary: false });
     showSheet({
@@ -661,7 +691,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var shop = JH.SHOPS[shopId];
     var offers = (shop.buy || []).filter(function (g) { return JH.itemQty(state, g.id) > 0; });
     var buttons = offers.map(function (g) {
-      return { id: "sell:" + g.id, label: "卖" + JH.ITEMS[g.id].name + " · " + g.price + "文" };
+      return itemButton("sell:" + g.id, g.id, " · 卖 " + g.price + "文");
     });
     buttons.push({ id: "close", label: "离开", primary: false });
     showSheet({
@@ -688,18 +718,15 @@ var JH = globalThis.JH || (globalThis.JH = {});
 
   function showForge(shopId) {
     var shop = JH.SHOPS[shopId];
-    var lines = (shop.forge || []).map(function (recipe) {
-      var info = JH.forgeInfo(state, shopId, recipe.id);
-      return JH.ITEMS[recipe.id].name + "：" + forgeNeed(recipe) + (info.ok ? "。" : "（还不行）");
-    });
     var buttons = (shop.forge || []).map(function (recipe) {
-      return { id: "forge:" + recipe.id, label: "打造" + JH.ITEMS[recipe.id].name };
+      var info = JH.forgeInfo(state, shopId, recipe.id);
+      return itemButton("forge:" + recipe.id, recipe.id, " · " + forgeNeed(recipe) + (info.ok ? "" : " · 还不行"));
     });
     buttons.push({ id: "close", label: "离开", primary: false });
     showSheet({
       kicker: shop.name,
       title: "打造",
-      paragraphs: lines.length ? lines : ["眼下没有可打的东西。"],
+      paragraphs: [buttons.length > 1 ? "材料写在每件东西下面。" : "眼下没有可打的东西。"],
       buttons: buttons,
       onAct: function (act) {
         if (act === "close") { hideModal(); return; }
