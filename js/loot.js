@@ -128,6 +128,7 @@ JH.worn = function (state, slot) {
     mp: (base.mp || 0) + bonus.mp,
     agi: (base.agi || 0) + bonus.agi,
     skillMul: bonus.skillMul,
+    affix: bonus,
     unique: row.gear && row.gear.unique,
     rarity: (row.gear && row.gear.rarity) || "fan",
     row: row

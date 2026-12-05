@@ -5,6 +5,12 @@ function rand(n) { return Math.floor(Math.random() * n); }
 function randBetween(a, b) { return a + rand(b - a + 1); }
 function itemOf(id) { return id ? JH.ITEMS[id] : null; }
 
+function affixOf(state, slot, key) {
+  if (!JH.worn) return 0;
+  var piece = JH.worn(state, slot);
+  return piece && piece.affix ? (piece.affix[key] || 0) : 0;
+}
+
 JH.expNeed = function (level) { return 28 + (level - 1) * 16; };
 
 JH.internalLevel = function (state) {
@@ -27,6 +33,7 @@ JH.maxHp = function (state) {
   var hp = 104 + state.attrs.con * 5 + (state.level - 1) * (15 + Math.floor(state.attrs.con / 12)) + realmBonus;
   var armor = JH.worn ? JH.worn(state, "armor") : itemOf(state.equip && state.equip.armor);
   if (armor && armor.hp) hp += armor.hp;
+  hp += affixOf(state, "weapon", "hp") + affixOf(state, "accessory", "hp");
   if (state.status && state.status.injury > 0) hp = Math.round(hp * 0.86);
   return Math.max(1, hp);
 };
@@ -36,6 +43,7 @@ JH.maxMp = function (state) {
   var mp = 46 + state.attrs.int * 3 + (state.level - 1) * 7 + JH.internalLevel(state) * 5 + realmBonus;
   var acc = JH.worn ? JH.worn(state, "accessory") : itemOf(state.equip && state.equip.accessory);
   if (acc && acc.mp) mp += acc.mp;
+  mp += affixOf(state, "weapon", "mp") + affixOf(state, "armor", "mp");
   return Math.max(1, mp);
 };
 
@@ -78,13 +86,14 @@ JH.attackPower = function (state) {
   var atk = (weapon.atk * qmul + state.attrs.str * 0.75 + state.prof.weapon * 0.12) * JH.neiMul(state) * 0.92;
   var acc = JH.worn ? JH.worn(state, "accessory") : itemOf(state.equip.accessory);
   if (acc && acc.atk) atk += acc.atk;
+  atk += affixOf(state, "armor", "atk");
   if (JH.hasTrait(state, "meng")) atk += 2;
   return Math.max(1, Math.round(atk));
 };
 
 JH.defensePower = function (state) {
   var armor = JH.worn ? JH.worn(state, "armor") : itemOf(state.equip.armor);
-  var def = ((armor && armor.def) || 0) + state.attrs.con * 0.35;
+  var def = ((armor && armor.def) || 0) + state.attrs.con * 0.35 + affixOf(state, "weapon", "def") + affixOf(state, "accessory", "def");
   if (JH.hasTrait(state, "hou")) def += 3;
   return Math.round(def);
 };
@@ -1448,7 +1457,9 @@ JH.playerStrike = function (state, battle, kind) {
   var atk = (weapon.atk * qmul + state.attrs.str * 0.75 + prof * 0.12) * JH.neiMul(state);
   var wornAcc = JH.worn ? JH.worn(state, "accessory") : itemOf(state.equip.accessory);
   if (wornAcc && wornAcc.atk) atk += wornAcc.atk;
-  if (weapon.skillMul && skill) atk *= 1 + weapon.skillMul;
+  atk += affixOf(state, "armor", "atk");
+  var skillBonus = (weapon.skillMul || 0) + affixOf(state, "armor", "skillMul") + affixOf(state, "accessory", "skillMul");
+  if (skillBonus && skill) atk *= 1 + skillBonus;
   if (skill) atk *= (skill.ratio || 1.15) * (1 + (skill.lv - 1) * 0.1) * (1 + Math.min(0.15, (state.skills[skill.id].exp || 0) / 400));
   else atk *= 0.92;
   atk *= 1 + mods.dmg;
@@ -1548,7 +1559,7 @@ JH.enemyStrike = function (state, battle) {
     return { lines: lines, ended: null };
   }
   var armor = JH.worn ? JH.worn(state, "armor") : itemOf(state.equip.armor);
-  var def = ((armor && armor.def) || 0) + state.attrs.con * 0.32;
+  var def = ((armor && armor.def) || 0) + state.attrs.con * 0.32 + affixOf(state, "weapon", "def") + affixOf(state, "accessory", "def");
   if (JH.hasTrait(state, "hou")) def += 3;
   var dmg = battle.atk + battle.level * 0.8 - def;
   var gap = battle.level - state.level;
