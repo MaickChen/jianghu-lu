@@ -173,6 +173,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
       "<div class=\"mini-skills\">拳脚 " + state.prof.fist + " · 兵器 " + state.prof.weapon + " · 轻功 " + state.prof.qing + " · 内功 " + state.prof.nei + "</div>" +
       "<div class=\"mini-skills\">" + esc(skills) + "</div>" +
       ((state.traits || []).length ? "<div class=\"mini-skills\">这一世 · " + esc((state.traits || []).map(function (id) { return JH.TRAITS[id] ? JH.TRAITS[id].name : ""; }).filter(Boolean).join(" · ")) + "</div>" : "") +
+      ((state.enyi | 0) > 0 ? "<div class=\"mini-skills\">恩义 " + (state.enyi | 0) + "</div>" : "") +
       "<div class=\"section-label\">装 备</div><div class=\"slots\">" + slots + "</div>" +
       "<div class=\"save-box\"><p>进度会自动保存在本机</p>" +
       "<div class=\"btn-row\"><button class=\"btn btn-ghost\" type=\"button\" id=\"btn-export\">导出存档</button><button class=\"btn btn-ghost\" type=\"button\" id=\"btn-import\">导入存档</button></div>" +
@@ -204,7 +205,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
         "<div class=\"who\" style=\"text-align:left\"><h2>散人</h2><p>尚未拜师。拳脚、兵器、轻功、内功都可以在这里空练。</p></div>" +
         "<div class=\"nums\"><span>拳脚 " + state.prof.fist + "</span><span>兵器 " + state.prof.weapon + "</span><span>轻功 " + state.prof.qing + "</span><span>内功 " + state.prof.nei + "</span></div>" +
         drillMarkup("演练") +
-        "<p class=\"hint\">空练长的是基本功和潜能，不传门派绝学。一日只坐四回。</p>" +
+        "<p class=\"hint\">空练长的是基本功和潜能，不传门派绝学。先站桩，再出拳。</p>" +
+        (state.insight ? "<p class=\"prose\" id=\"insight\">今日所悟 · " + esc(state.insight) + "</p>" : "") +
         "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-joinlist\">查看拜师门槛</button></div>" +
         "<p class=\"hint\">镇北山道上可以一扇门一扇门地去看。不够格，就只是被回绝。</p>";
       return;
@@ -245,6 +247,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
       drillMarkup(sect.practice) +
       "<p class=\"hint\">" + esc(sect.practiceHint) + "</p>" +
       (JH.sectStyle(state) ? "<p class=\"hint\">门风 · " + esc(JH.sectStyle(state).name) + " · " + esc(JH.sectStyle(state).blurb) + "</p>" : "") +
+      (JH.SECT_WAY && JH.SECT_WAY[state.sect] ? "<p class=\"hint\">门规 · " + esc(JH.SECT_WAY[state.sect].rule) + "</p>" : "") +
+      (state.insight ? "<p class=\"prose\" id=\"insight\">今日所悟 · " + esc(state.insight) + "</p>" : "") +
       "<p class=\"prose\" style=\"margin-top:8px\">" + esc(sect.intro) + "</p>" + path +
       "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-advance\"" + advDisabled + ">进阶" + (info.next ? " · " + esc(info.next) : "") + "</button></div>" +
       (info.shortcut ? "<div class=\"btn-row\"><button class=\"btn btn-cinnabar\" type=\"button\" id=\"btn-shortcut\">以邪物跳阶</button></div><p class=\"hint\">用邪血晶可少两级门槛，但会种下心魔。</p>" : "") +
@@ -612,10 +616,14 @@ var JH = globalThis.JH || (globalThis.JH = {});
   function drillMarkup(label) {
     var gate = JH.canDrill(state);
     var left = JH.drillsLeft(state);
-    var word = gate.ok ? label : (((state.drills | 0) >= JH.DRILL_CAP) ? "气尽" : "内力不足");
+    var cap = JH.drillCap(state);
+    var word = gate.ok ? label : (((state.drills | 0) >= cap) ? "气尽" : "内力不足");
     var why = gate.ok ? "打赢一场，或去客栈住店，气会回来。" : gate.text;
+    var extra = "";
+    if (state.yangqi) extra += "养气丹还垫着今日这一坐。";
+    if ((state.peiyuan | 0) > 0) extra += "培元已入骨，每日多 " + (state.peiyuan | 0) + " 坐。";
     return "<div class=\"btn-row\"><button class=\"btn btn-ink\" type=\"button\" id=\"btn-train\"" + (gate.ok ? "" : " disabled") + ">" + esc(word) + "</button></div>" +
-      "<p class=\"hint\" id=\"drill-hint\">今日还能坐 " + left + "/4 回。" + esc(why) + "</p>";
+      "<p class=\"hint\" id=\"drill-hint\">今日还能坐 " + left + "/" + cap + " 回。" + extra + esc(why) + "</p>";
   }
 
   function showOffers(list, title, lead, isBoon) {
@@ -667,6 +675,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
           }
           if (result.followFight) startFight(result.followFight, { noEvent: true });
           if (result.go) showTab("world");
+          state.insight = JH.composeInsight(state, { label: result.choiceLabel, insight: result.insight }, result.backlash);
           commit("practice", { sect: state.sect, place: state.place, potentialGain: 0 });
           renderAll();
         }
@@ -674,6 +683,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
       return;
     }
     var r = JH.standardPractice(state);
+    state.insight = JH.composeInsight(state, null, !!r.bad);
     commit("practice", { sect: state.sect, place: state.place, potentialGain: r.potential });
     renderAll();
     if (r.bad) {
@@ -1260,7 +1270,19 @@ var JH = globalThis.JH || (globalThis.JH = {});
           commit();
           showTab("sect");
           renderAll();
-          maybeLife("join");
+          var way = JH.SECT_WAY && JH.SECT_WAY[state.sect];
+          if (way) {
+            showSheet({
+              kicker: "拜师",
+              title: JH.SECTS[state.sect].name,
+              paragraphs: [way.rite, "门规 · " + way.rule],
+              buttons: [{ id: "ok", label: "记下了", primary: true }],
+              onAct: function () {
+                hideModal();
+                maybeLife("join");
+              }
+            });
+          } else maybeLife("join");
         } else renderJoinList();
         return;
       }
@@ -1373,20 +1395,20 @@ var JH = globalThis.JH || (globalThis.JH = {});
       if (item) { showItem(item.dataset.item); return; }
 
       if (e.target.id === "btn-train") { doPractice(); return; }
-      if (e.target.id === "btn-advance") {
-        var adv = JH.advance(state, false);
-        toast(adv.text);
+      if (e.target.id === "btn-advance" || e.target.id === "btn-shortcut") {
+        var adv = JH.advance(state, e.target.id === "btn-shortcut");
         previewStage = null;
         commit();
         renderAll();
-        return;
-      }
-      if (e.target.id === "btn-shortcut") {
-        var adv2 = JH.advance(state, true);
-        toast(adv2.text);
-        previewStage = null;
-        commit();
-        renderAll();
+        if (adv.ok && adv.passage) {
+          showSheet({
+            kicker: "进境",
+            title: adv.realmName,
+            paragraphs: [adv.passage, adv.sits],
+            buttons: [{ id: "ok", label: "记下了", primary: true }],
+            onAct: function () { hideModal(); }
+          });
+        } else toast(adv.text);
         return;
       }
       if (e.target.id === "btn-pages") {
