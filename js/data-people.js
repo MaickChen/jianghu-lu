@@ -97,10 +97,12 @@ JH.PEOPLE = {
     text: function (state) {
       var beat = JH.threadBeat(state, "helianshuo");
       if (beat >= 3) {
-        return { text: "赫连朔知道你见过韩砺。他仍不看你。「两边我都有人。你把话带到就够了。别问我站哪头，也别替我选。」", actions: [] };
+        var later = taskTalk(state, "oath");
+        return { text: "赫连朔知道你见过韩砺。他仍不看你。「两边我都有人。你把话带到就够了。别问我站哪头，也别替我选。」" + later.extra, actions: later.actions };
       }
       if (beat >= 2) {
-        return { text: "赫连朔在原地磕了磕刀背。「伤兵知道我还活着，就行。」他朝北抬了抬下巴，「另一边的人叫韩砺，在荒原上。你遇见了，听他的。听完也不必回来向我交差。」", actions: [] };
+        var brought = taskTalk(state, "oath");
+        return { text: "赫连朔在原地磕了磕刀背。「伤兵知道我还活着，就行。」他朝北抬了抬下巴，「另一边的人叫韩砺，在荒原上。你遇见了，听他的。听完也不必回来向我交差。」" + brought.extra, actions: brought.actions };
       }
       var bit = taskTalk(state, "oath");
       var lead = beat >= 1

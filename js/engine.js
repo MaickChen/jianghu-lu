@@ -998,7 +998,6 @@ JH.rollLife = function (state, moment) {
     var row = state.threads[id];
     return row && row.beat > 0 && !row.closed;
   });
-  if (state.lastLifeWild && openThread) chance = Math.min(chance, 0.34);
   if (Math.random() > chance) {
     state.lifeSince = n + 1;
     if (state.flags) delete state.flags.justTurned;
@@ -1013,7 +1012,7 @@ JH.rollLife = function (state, moment) {
     ev = JH.pickEvent("life", ctx);
     ctx.onlyThread = false;
   }
-  if (!ev && !(state.lastLifeWild && openThread)) {
+  if (!ev) {
     ev = JH.pickEvent("life", ctx);
     if (!ev && n >= 2) {
       ctx.relax = true;
@@ -1872,7 +1871,8 @@ JH.npcView = function (state, id) {
     if (state.tasks && state.tasks.oath && state.tasks.oath.status === "active" && !state.flags["oath-told"]) {
       state.flags["oath-told"] = 1;
       lineV += "你把赫连朔的话带到了。他坐了很久，没问你站哪一边。他的腿是他自己的伤。";
-      if (JH.syncThreads) JH.syncThreads(state);
+      if (JH.taskReady(state, "oath")) JH.turnIn(state, "oath");
+      else if (JH.syncThreads) JH.syncThreads(state);
     } else if (state.flags && state.flags["oath-told"] && !(stoneSeen && (stoneSeen.status === "active" || stoneSeen.status === "done"))) {
       lineV = "伤兵靠着旗杆，腿仍伸不直。「话我听见了。再往北的石室，是前人的地方。你看不看字，与我这条腿无关。」";
     }
