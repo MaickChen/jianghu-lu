@@ -424,6 +424,7 @@ JH.acceptTask = function (state, id) {
   if (cur && cur.status === "done") return { ok: false, text: "这件事已经了了。" };
   if (cur && cur.status === "active") return { ok: false, text: "你已经接下了。" };
   state.tasks[id] = { status: "active", progress: 0 };
+  if (JH.syncThreads) JH.syncThreads(state);
   return { ok: true, text: "你应下了「" + t.name + "」。" + t.desc };
 };
 
@@ -445,6 +446,9 @@ JH.turnIn = function (state, id) {
   if (r.contrib) state.contrib += r.contrib;
   var lines = gainExp(state, r.exp || 0);
   (r.items || []).forEach(function (it) { JH.addItem(state, it.id, it.n); });
+  if (!state.flags) state.flags = {};
+  state.flags.justTurned = 1;
+  if (JH.syncThreads) JH.syncThreads(state);
   return { ok: true, text: "「" + t.name + "」有了着落。" + (lines[0] || "") };
 };
 
@@ -482,6 +486,7 @@ JH.travel = function (state, to) {
   state.place = to;
   if (Math.random() < 0.55) {
     state.time = (state.time + 1) % 4;
+    if (state.time === 0) state.insight = "";
     if (state.status.poison > 0) {
       state.hp = Math.max(1, state.hp - 5);
       state.status.poison -= 1;
@@ -616,6 +621,7 @@ JH.rest = function (state) {
   state.time = 0;
   state.drills = 0;
   state.yangqi = 0;
+  state.insight = "";
   var mh = JH.maxHp(state);
   var mm = JH.maxMp(state);
   state.hp = Math.max(state.hp, Math.round(mh * 0.72));
@@ -634,6 +640,7 @@ JH.meal = function (state) {
   state.time = 0;
   state.drills = 0;
   state.yangqi = 0;
+  state.insight = "";
   state.hp = Math.max(state.hp, Math.round(JH.maxHp(state) * 0.92));
   state.mp = Math.max(state.mp, Math.round(JH.maxMp(state) * 0.75));
   if (state.status.injury > 0) state.status.injury -= 1;
@@ -907,7 +914,13 @@ JH.eventContext = function (state, monster) {
     practiceCount: state.practiceCount || 0,
     lastEvent: state.lastEvent || null,
     recentEvents: state.recentEvents || [],
-    sect: state.sect
+    sect: state.sect,
+    justTurned: !!(state.flags && state.flags.justTurned),
+    threadBeats: (function () {
+      var map = {};
+      if (state.threads) Object.keys(state.threads).forEach(function (id) { map[id] = state.threads[id].beat | 0; });
+      return map;
+    })()
   };
 };
 
@@ -926,6 +939,15 @@ function eventReady(e, ctx) {
   if (e.need === "demon" && !ctx.demon) return false;
   if (e.need === "poison" && !ctx.poison) return false;
   if (e.need === "cold" && !ctx.cold) return false;
+  if (e.needTurnin && !ctx.justTurned) return false;
+  if (e.needFlag && !(ctx.flags && ctx.flags[e.needFlag])) return false;
+  if (e.thread) {
+    var beat = (ctx.threadBeats && ctx.threadBeats[e.thread]) || 0;
+    if (e.minBeat != null && beat < e.minBeat) return false;
+    if (e.maxBeat != null && beat > e.maxBeat) return false;
+    if (e.minBeat == null && !beat) return false;
+  }
+  if (ctx.onlyThread && !e.thread) return false;
   if (!ctx.relax) {
     if (e.placeTags && !e.placeTags.some(function (t) { return ctx.placeTags.indexOf(t) >= 0; })) return false;
     if (e.enemyTags && !e.enemyTags.some(function (t) { return ctx.enemyTags.indexOf(t) >= 0; })) return false;
@@ -938,6 +960,7 @@ function eventWeight(e, ctx) {
   var w = e.weight || 1;
   if (e.early && (ctx.battleCount < 5 || ctx.practiceCount < 4)) w *= 2;
   if (e.sect && e.sect === ctx.sect) w *= 2.5;
+  if (e.thread && ctx.threadBeats && ctx.threadBeats[e.thread]) w *= 5;
   if (!ctx.relax && e.placeTags && e.placeTags.some(function (t) { return ctx.placeTags.indexOf(t) >= 0; })) w *= 2.2;
   if (!ctx.relax && e.enemyTags && e.enemyTags.some(function (t) { return ctx.enemyTags.indexOf(t) >= 0; })) w *= 2.2;
   if (e.time != null && e.time === ctx.time) w *= 1.5;
@@ -969,25 +992,41 @@ JH.noteEvent = function (state, ev) {
 JH.rollLife = function (state, moment) {
   if (!state || state.dead) return null;
   var n = state.lifeSince || 0;
-  var chance = { travel: 0.52, town: 0.48, rest: 0.58, shop: 0.36, talk: 0.24, join: 0.72, errand: 0.62 }[moment] || 0.4;
-  if (n >= 3) chance = Math.max(chance, 0.88);
+  var chance = { travel: 0.36, town: 0.32, rest: 0.4, shop: 0.26, talk: 0.16, join: 0.5, errand: 0.45 }[moment] || 0.3;
+  if (n >= 4) chance = Math.max(chance, 0.72);
+  var openThread = state.threads && Object.keys(state.threads).some(function (id) {
+    var row = state.threads[id];
+    return row && row.beat > 0 && !row.closed;
+  });
+  if (state.lastLifeWild && openThread) chance = Math.min(chance, 0.34);
   if (Math.random() > chance) {
     state.lifeSince = n + 1;
+    if (state.flags) delete state.flags.justTurned;
     return null;
   }
   var ctx = JH.eventContext(state, null);
   ctx.moment = moment;
   ctx.relax = false;
-  var ev = JH.pickEvent("life", ctx);
-  if (!ev && n >= 2) {
-    ctx.relax = true;
+  var ev = null;
+  if (openThread) {
+    ctx.onlyThread = true;
     ev = JH.pickEvent("life", ctx);
+    ctx.onlyThread = false;
   }
+  if (!ev && !(state.lastLifeWild && openThread)) {
+    ev = JH.pickEvent("life", ctx);
+    if (!ev && n >= 2) {
+      ctx.relax = true;
+      ev = JH.pickEvent("life", ctx);
+    }
+  }
+  if (state.flags) delete state.flags.justTurned;
   if (!ev) {
     state.lifeSince = n + 1;
     return null;
   }
   state.lifeSince = 0;
+  state.lastLifeWild = !ev.thread;
   JH.noteEvent(state, ev);
   return ev;
 };
@@ -1806,7 +1845,20 @@ JH.npcView = function (state, id) {
   var npc = JH.NPCS[id];
   if (!npc) return { title: "路人", text: "对方看了你一眼。", actions: [] };
   if (npc.role === "rumor") {
-    return { title: "茶棚传闻", text: JH.rumorText(state), actions: [] };
+    var rumorActs = [];
+    var rumorLead = JH.rumorText(state);
+    if (state.flags && state.flags["huichen-bundle"] && !state.flags["huichen-delivered"]) {
+      rumorActs.push({ id: "deliver-bundle", label: "替慧尘放下这包" });
+    }
+    if (state.flags && state.flags["letter-carried"] && !state.flags["letter-hooked"]) {
+      rumorLead += "柜上还压着你交来的那封没头的信。";
+      rumorActs.push({ id: "leave-letter", label: "让他把没头的信收下" });
+    }
+    if (JH.threadEntries) {
+      var hooked = JH.threadEntries(state)[0];
+      if (hooked) rumorLead += "他随口说起你卷进的事：「" + hooked.name + "那边，你自己有数就行。我这里只是听闻。」";
+    }
+    return { title: "茶棚传闻", text: rumorLead, actions: rumorActs };
   }
   if (id === "veteran") {
     var stoneSeen = state.tasks && state.tasks.inscription;
@@ -1817,9 +1869,12 @@ JH.npcView = function (state, id) {
     else if (stoneSeen && stoneSeen.status === "active") lineV = "伤兵朝北努了努嘴：「石室就在废垒北面。墙上有字。人可以看，东西他不让拿。统领还在上头，硬闯会疼。」";
     else if ((borderSeen && borderSeen.status === "done") || sawPlate) lineV = "伤兵拍了拍残甲：「再往北，禁地和石室抢的是同一套残页。统领还在，硬闯会疼。石室的字，看一眼也许还活得成。」";
     else lineV = "伤兵摇头：「废壑的风你都没闻过，就别问石室。」";
-    if (state.tasks && state.tasks.oath && state.tasks.oath.status === "active") {
+    if (state.tasks && state.tasks.oath && state.tasks.oath.status === "active" && !state.flags["oath-told"]) {
       state.flags["oath-told"] = 1;
-      lineV += "你把赫连朔的话带到了。他坐了很久，没问你站哪一边。";
+      lineV += "你把赫连朔的话带到了。他坐了很久，没问你站哪一边。他的腿是他自己的伤。";
+      if (JH.syncThreads) JH.syncThreads(state);
+    } else if (state.flags && state.flags["oath-told"] && !(stoneSeen && (stoneSeen.status === "active" || stoneSeen.status === "done"))) {
+      lineV = "伤兵靠着旗杆，腿仍伸不直。「话我听见了。再往北的石室，是前人的地方。你看不看字，与我这条腿无关。」";
     }
     return { title: "伤兵", text: lineV, actions: [] };
   }
@@ -1856,12 +1911,27 @@ JH.npcView = function (state, id) {
     var text = npc.shop === "clinic"
       ? "掌柜放下药秤：「金创、回气、疗伤散都有。药草我收，两株也能换一瓶金创。带伤的话，躺一会儿也行。」"
       : "铁匠把铁锤往砧上一顿：「刀剑衣甲都有。皮、骨、铁砂我收。材料够了，也能给你打一件。」";
-    if (npc.task) {
+    if (npc.task && npc.shop === "clinic") {
       var cur2 = state.tasks[npc.task];
       var task2 = JH.TASKS[npc.task];
-      if (!cur2) actions2.push({ id: "accept", label: "接下" + task2.name });
-      else if (cur2.status === "active" && cur2.progress >= task2.need) actions2.push({ id: "turnin", label: "交差" });
-      else if (cur2.status === "active") text += " 狼还差 " + (task2.need - cur2.progress) + " 头。";
+      if (!cur2) {
+        text = "掌柜没先拿药。「官道和林子里的狼把采药的人咬怕了。你若猎三头，我再跟你把货一样样说。不猎也行，铺子还开着。」";
+        actions2 = [{ id: "accept", label: "应下清狼患" }, { id: "shop", label: "看看货物" }, { id: "heal", label: "疗伤（22文）" }, { id: "brew", label: "两株药草换金创" }];
+        if (JH.SHOPS[npc.shop] && JH.SHOPS[npc.shop].buy) actions2.push({ id: "sell", label: "卖材料" });
+      } else if (cur2.status === "active" && cur2.progress >= task2.need) {
+        text = "掌柜仍先提狼：「三头够了。交差之后，我还是这个卖药的。」";
+        actions2 = [{ id: "turnin", label: "交差" }].concat(actions2);
+      } else if (cur2.status === "active") {
+        text = "掌柜先提狼：「还差 " + (task2.need - cur2.progress) + " 头。官道和黑风林都有。」说完才指了指身后的柜子。";
+      } else {
+        text = "掌柜点头：「狼的事谢了。」他这才把药秤放下，「金创、回气、疗伤散都有。往后我仍是卖药的，没有下一桩英雄的事。」";
+      }
+    } else if (npc.task) {
+      var cur3 = state.tasks[npc.task];
+      var task3 = JH.TASKS[npc.task];
+      if (!cur3) actions2.push({ id: "accept", label: "接下" + task3.name });
+      else if (cur3.status === "active" && cur3.progress >= task3.need) actions2.push({ id: "turnin", label: "交差" });
+      else if (cur3.status === "active") text += "还差 " + (task3.need - cur3.progress) + "。";
     }
     return { title: JH.SHOPS[npc.shop].name, text: text, actions: actions2, shop: npc.shop };
   }
@@ -1877,7 +1947,7 @@ JH.npcView = function (state, id) {
   else if (les.status === "active") textm += "（功课 " + les.progress + "/3）";
   var border = state.tasks.border;
   if (les && les.status === "done" && !border) {
-    textm = sect.master + "说：「功课够了。荒原东北的废壑里有边关旧甲，你去看一眼再回来。甲片留给铁匠也行。」";
+    textm = sect.master + "说：「功课够了。荒原东北的废壑里有边关旧甲，那是门里的旧事，不是你的命运。你去看一眼再回来也行，不去也不耽误你走路。甲片留给铁匠也行。」";
     actionsm.push({ id: "accept:border", label: "领差事·边关旧甲" });
   } else if (border && border.status === "active") {
     textm = sect.master + (JH.taskReady(state, "border")
@@ -1887,7 +1957,7 @@ JH.npcView = function (state, id) {
   } else if (border && border.status === "done") {
     var stone = state.tasks.inscription;
     if (!stone) {
-      textm = sect.master + "说：「旧甲的事了了。废垒再往北是九玄石室，墙上还有半行字。看一眼就回来，守陵人先别惹。」";
+      textm = sect.master + "说：「旧甲的事了了。废垒再往北是九玄石室，墙上还有半行字。那是前人留下的，守陵人守的是墓，不是在等你。看一眼就回来也行，不去也不耽误你走路。」";
       if (JH.SECT_ERRAND && JH.SECT_ERRAND[state.sect]) textm += " " + JH.SECT_ERRAND[state.sect];
       actionsm.push({ id: "accept:inscription", label: "领差事·石室残句" });
     } else if (stone.status === "active") {
@@ -1942,6 +2012,9 @@ JH.newGame = function (opts) {
     fights: 0,
     kills: {},
     drills: 0,
+    threads: {},
+    seen: {},
+    notes: [],
     yangqi: 0,
     peiyuan: 0,
     peiyuanAt: -1,
@@ -2018,6 +2091,11 @@ JH.normalize = function (raw) {
   state.peiyuanAt = state.peiyuanAt == null ? -1 : (state.peiyuanAt | 0);
   state.insight = typeof state.insight === "string" ? state.insight.slice(0, 120) : "";
   state.enyi = Math.max(0, state.enyi | 0);
+  state.threads = state.threads && typeof state.threads === "object" ? state.threads : {};
+  state.seen = state.seen && typeof state.seen === "object" ? state.seen : {};
+  state.notes = Array.isArray(state.notes) ? state.notes.filter(function (n) { return n && n.text; }).slice(-24) : [];
+  if (state.flags && state.flags.justTurned) delete state.flags.justTurned;
+  if (JH.syncThreads) JH.syncThreads(state);
   state.drills = JH.clamp(state.drills | 0, 0, JH.drillCap ? JH.drillCap(state) : 4);
   state.traits = Array.isArray(state.traits) ? state.traits.filter(function (id) { return JH.TRAITS && JH.TRAITS[id]; }) : [];
   state.recentEvents = Array.isArray(state.recentEvents) ? state.recentEvents.slice(-12) : [];

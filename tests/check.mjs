@@ -13,6 +13,7 @@ const files = [
   "js/item-art.js",
   "js/loot.js",
   "js/data-people.js",
+  "js/threads.js",
   "js/data-monsters.js",
   "js/data-places.js",
   "js/data-events-combat.js",
@@ -450,6 +451,46 @@ assert(gearUid, "combat drops gear");
 const gearRow = JH.rowByRef(rolled, gearUid);
 assert(gearRow && gearRow.gear && JH.RARITY[gearRow.gear.rarity], "rarity present");
 assert(JH.gearLine(gearRow).length > 8, "affix line");
+
+const asker = JH.newGame({ name: "玉", gender: "male" });
+assert(JH.acceptTask(asker, "jade").ok && !asker.flags.justTurned, "accept is not a turn-in");
+assert(JH.threadBeat(asker, "jiangxian") === 1, "jade opens his thread");
+asker.place = "road";
+assert(JH.nearbyOf(asker).some((n) => n.monster === "bandit"), "bandits stand on the road");
+const rndErr = sandbox.Math.random;
+sandbox.Math.random = () => 0.01;
+const payoff = JH.rollLife(asker, "errand");
+sandbox.Math.random = rndErr;
+assert(!payoff || payoff.id !== "l-extra", "accept does not open the payoff card");
+asker.tasks.jade.progress = 1;
+assert(JH.turnIn(asker, "jade").ok && asker.flags.justTurned === 1, "turn-in marks itself");
+assert(JH.threadBeat(asker, "jiangxian") === 2, "jade returned, story continues");
+assert(JH.npcView(asker, "jiangxian").text.indexOf("茶棚") >= 0, "later beat offers a choice");
+
+const msg = JH.newGame({ name: "话", gender: "male" });
+assert(JH.acceptTask(msg, "oath").ok);
+assert(JH.threadBeat(msg, "helianshuo") === 1, "message accepted");
+const told = JH.npcView(msg, "veteran");
+assert(msg.flags["oath-told"] === 1 && told.text.indexOf("赫连朔") >= 0, "soldier can hear it");
+assert(JH.threadBeat(msg, "helianshuo") === 2, "delivery is the next beat");
+assert(JH.PLACES.slope.exits.some((e) => e.to === "ferry") && JH.PLACES.ferry.exits.some((e) => e.to === "slope"), "north road reaches the ferry");
+
+const nightTown = JH.newGame({ name: "夜", gender: "male" });
+nightTown.time = 3;
+assert(JH.placeDesc(nightTown).indexOf("人声不断") < 0 && JH.placeDesc(nightTown).indexOf("夜") >= 0, "night town is quiet");
+const clinic = JH.npcView(nightTown, "yaopu");
+assert(clinic.text.indexOf("狼") >= 0 && clinic.actions[0].id === "accept", "clinic leads with wolves");
+assert(JH.EVENTS.find((e) => e.id === "p-demon").joined, "wanderer is not asked to stay in a sect");
+assert(JH.EVENTS.find((e) => e.id === "l-knock").text.join("").indexOf("清晨") >= 0, "knock matches morning");
+assert(JH.EVENTS.find((e) => e.id === "l-extra").needTurnin, "payoff waits for a real turn-in");
+
+const nap = JH.newGame({ name: "晨", gender: "male" });
+nap.insight = "昨日的一句";
+nap.copper = 20;
+assert(JH.rest(nap).ok && nap.insight === "", "morning clears the day's insight");
+
+const oldThread = JH.normalize({ name: "旧线", hp: 40, mp: 20, tasks: { jade: { status: "active", progress: 0 } } });
+assert(oldThread.ok && JH.threadBeat(oldThread.state, "jiangxian") === 1, "old save keeps the jade thread");
 
 JH.markDeath(wanderer, "野狗");
 const deadLoad = JH.normalize({ state: JSON.parse(JSON.stringify(wanderer)) });
