@@ -50,6 +50,7 @@ JH.ITEMS = {
   "blood": { id: "blood", name: "邪血晶", kind: "mat", desc: "旁门用来跳阶的东西。用了会种下心魔。" },
   "token": { id: "token", name: "门派信物", kind: "mat", desc: "师父给的信物。登堂、以及武功十层时用得上。" },
   "pill": { id: "pill", name: "破境丹", kind: "mat", desc: "集气而成的丹。破境时服。" },
+  "plate": { id: "plate", name: "旧甲片", kind: "mat", desc: "废壑里揭下的残甲。铁匠能把它和兽骨打成护心镜。" },
 
   "manual-can": { id: "manual-can", name: "九玄总纲·残", kind: "manual", manual: "can", desc: "拼合后的残本。融会后可研读。" },
   "manual-full": { id: "manual-full", name: "九玄总纲·完本", kind: "manual", manual: "full", desc: "石室里极少见的完本。登堂后才承受得住。" }
@@ -65,6 +66,10 @@ JH.SHOPS = {
       { id: "liao", price: 36 },
       { id: "du", price: 24 },
       { id: "xiang", price: 48 }
+    ],
+    buy: [
+      { id: "cao", price: 5 },
+      { id: "poisonbag", price: 9 }
     ]
   },
   smith: {
@@ -75,6 +80,19 @@ JH.SHOPS = {
       { id: "cloth", price: 28 },
       { id: "leather", price: 96 },
       { id: "sword-steel", price: 180 }
+    ],
+    buy: [
+      { id: "pelt", price: 8 },
+      { id: "fang", price: 4 },
+      { id: "sand", price: 6 },
+      { id: "bone", price: 12 },
+      { id: "tiger", price: 22 }
+    ],
+    forge: [
+      { id: "staff-wolf", cost: 36, mats: [{ id: "pelt", n: 2 }, { id: "sand", n: 1 }] },
+      { id: "leather", cost: 24, mats: [{ id: "pelt", n: 3 }] },
+      { id: "sword-steel", cost: 70, mats: [{ id: "sand", n: 3 }] },
+      { id: "heart", cost: 90, mats: [{ id: "plate", n: 1 }, { id: "bone", n: 2 }] }
     ]
   }
 };
@@ -115,5 +133,15 @@ JH.TASKS = {
     kind: "kill",
     ids: ["snake"],
     rewards: { copper: 40, exp: 36, rep: 1, potential: 4, items: [{ id: "liao", n: 1 }, { id: "page", n: 1 }] }
+  },
+  border: {
+    name: "边关旧甲",
+    desc: "去废壑看一眼旧甲，回来告诉师父。甲片留给铁匠也行。",
+    need: 1,
+    kind: "flag",
+    flag: "site:ravine-plate",
+    after: "lessons",
+    needSect: true,
+    rewards: { copper: 60, exp: 70, contrib: 6, rep: 2, potential: 6 }
   }
 };

@@ -360,9 +360,33 @@ function tickTaskPractice(state) {
   if (st && st.status === "active" && st.progress < t.need) st.progress += 1;
 }
 
+JH.taskReady = function (state, id) {
+  var t = JH.TASKS[id];
+  var cur = state.tasks && state.tasks[id];
+  if (!t || !cur || cur.status !== "active") return false;
+  if (t.kind === "flag") return !!(state.flags && state.flags[t.flag]) || cur.progress >= t.need;
+  if (t.kind === "item") return JH.itemQty(state, t.item) >= t.need;
+  return cur.progress >= t.need;
+};
+
+JH.taskLabel = function (state, id) {
+  var t = JH.TASKS[id];
+  var cur = state.tasks[id];
+  var n = cur.progress || 0;
+  if (t.kind === "flag" && state.flags && state.flags[t.flag]) n = t.need;
+  if (t.kind === "item") n = Math.min(t.need, JH.itemQty(state, t.item));
+  if (n > t.need) n = t.need;
+  return t.name + " " + n + "/" + t.need;
+};
+
 JH.acceptTask = function (state, id) {
   var t = JH.TASKS[id];
   if (!t) return { ok: false, text: "没有这件事。" };
+  if (t.needSect && !state.sect) return { ok: false, text: "这件事要拜了师才派得下来。" };
+  if (t.after) {
+    var prev = state.tasks[t.after];
+    if (!prev || prev.status !== "done") return { ok: false, text: "先把「" + JH.TASKS[t.after].name + "」做完。" };
+  }
   var cur = state.tasks[id];
   if (cur && cur.status === "done") return { ok: false, text: "这件事已经了了。" };
   if (cur && cur.status === "active") return { ok: false, text: "你已经接下了。" };
@@ -374,7 +398,12 @@ JH.turnIn = function (state, id) {
   var t = JH.TASKS[id];
   var cur = state.tasks[id];
   if (!t || !cur || cur.status !== "active") return { ok: false, text: "你还没接下这件事。" };
-  if (cur.progress < t.need) return { ok: false, text: "还差 " + (t.need - cur.progress) + "。" };
+  if (t.kind === "item") {
+    if (JH.itemQty(state, t.item) < t.need) return { ok: false, text: "还缺" + JH.ITEMS[t.item].name + "。" };
+    JH.removeItem(state, t.item, t.need);
+  } else if (t.kind === "flag") {
+    if (!JH.taskReady(state, id)) return { ok: false, text: "你还没亲眼见到。" };
+  } else if (cur.progress < t.need) return { ok: false, text: "还差 " + (t.need - cur.progress) + "。" };
   cur.status = "done";
   var r = t.rewards;
   if (r.copper) state.copper += r.copper;
@@ -507,6 +536,108 @@ JH.rest = function (state) {
   state.status.mood = JH.clamp(state.status.mood + 8, 0, 100);
   JH.clampVitals(state);
   return { ok: true, text: "你在客栈睡到清晨。人缓过来一些，伤还没有全好。" };
+};
+
+JH.meal = function (state) {
+  if (state.copper < 18) return { ok: false, text: "热汤要 18 文，你不够。" };
+  state.copper -= 18;
+  state.time = 0;
+  state.hp = Math.max(state.hp, Math.round(JH.maxHp(state) * 0.92));
+  state.mp = Math.max(state.mp, Math.round(JH.maxMp(state) * 0.75));
+  if (state.status.injury > 0) state.status.injury -= 1;
+  if (state.status.deviation > 0) state.status.deviation -= 1;
+  state.status.cold = 0;
+  state.status.mood = JH.clamp(state.status.mood + 14, 0, 100);
+  JH.clampVitals(state);
+  return { ok: true, text: "你喝了一碗热汤，在炕上睡到清晨。人缓过来大半。" + JH.rumorBrief(state) };
+};
+
+JH.brew = function (state) {
+  if (JH.itemQty(state, "cao") < 2) return { ok: false, text: "两株药草才能换一瓶金创。" };
+  JH.removeItem(state, "cao", 2);
+  JH.addItem(state, "yao", 1);
+  return { ok: true, text: "掌柜把药草收进抽屉，递给你一瓶金创药。" };
+};
+
+JH.rumorBrief = function (state) {
+  var border = state.tasks && state.tasks.border;
+  if (border && border.status === "active") return "茶棚都在说废壑：旧甲还在壑底。";
+  if (border && border.status === "done") return "边关旧甲的事已经有了着落。";
+  if (state.sect && state.tasks && state.tasks.lessons && state.tasks.lessons.status === "done") return "功课做完了。师父要你去荒原东北的废壑看一眼旧甲。";
+  if (state.sect) return "传闻说，苍莽林西是清溪河谷，北渡再往北才是雁门荒原和废壑。";
+  return "官道上狼多。药铺正在找人，山道上的门也还关着。";
+};
+
+JH.rumorText = function (state) {
+  var border = state.tasks && state.tasks.border;
+  if (border && border.status === "active") {
+    return "茶客把声音压得很低：「雁门荒原东北裂着一道废壑，旧甲就在壑底。师父要的是你亲眼去看，甲片可以留给镇上的铁匠。」";
+  }
+  if (border && border.status === "done") {
+    return "「旧甲的事镇上已经知道了。」茶客又补了一句：「废垒和禁地还在北面，不必今天就去送死。」";
+  }
+  if (state.sect && state.tasks && state.tasks.lessons && state.tasks.lessons.status === "done") {
+    return "「你这功课做得差不多了吧。」茶客用下巴往北一指：「荒原东北的废壑里埋着边关的旧甲。回山门问师父，他正等你领这件差事。」";
+  }
+  if (state.sect) {
+    return "茶客掰着指头说：「黑风林北面是苍莽林，林西是清溪河谷，采药人被毒蛇挡着。再往北渡，才到雁门荒原。荒原东北那道废壑，现在还轮不到你。」";
+  }
+  return "茶客看了你一眼：「你还是白身。官道上先把狼和野狗对付了，药铺掌柜正发愁。山门的门槛写在守门人嘴里，不够格就别硬拜。」";
+};
+
+JH.survey = function (state, id) {
+  var site = JH.SITES && JH.SITES[id];
+  if (!site) return { ok: false, text: "这里没什么特别的。" };
+  if (state.flags["site:" + id]) return { ok: false, text: site.again || "你已经翻过这里了。" };
+  state.flags["site:" + id] = 1;
+  var names = [];
+  (site.items || []).forEach(function (it) {
+    if (!JH.ITEMS[it.id]) return;
+    JH.addItem(state, it.id, it.n || 1);
+    names.push(JH.ITEMS[it.id].name + (it.n > 1 ? "×" + it.n : ""));
+  });
+  var text = site.text || "你找到了一些东西。";
+  if (names.length) text += "获得：" + names.join("、") + "。";
+  JH.pushLog(state, names.length ? "你在这里找到了" + names.join("、") + "。" : text);
+  return { ok: true, text: text };
+};
+
+function shopOffer(shop, kind, itemId) {
+  var list = (shop && shop[kind]) || [];
+  return list.find(function (g) { return g.id === itemId; }) || null;
+}
+
+JH.sell = function (state, shopId, itemId) {
+  var shop = JH.SHOPS[shopId];
+  var offer = shopOffer(shop, "buy", itemId);
+  if (!offer) return { ok: false, text: "这里不收这个。" };
+  if (JH.itemQty(state, itemId) < 1) return { ok: false, text: "你没有这个。" };
+  if (!JH.removeItem(state, itemId, 1)) return { ok: false, text: "你没有这个。" };
+  state.copper += offer.price;
+  return { ok: true, text: "你卖出了" + JH.ITEMS[itemId].name + "，得了 " + offer.price + " 文。" };
+};
+
+JH.forgeInfo = function (state, shopId, itemId) {
+  var shop = JH.SHOPS[shopId];
+  var recipe = shopOffer(shop, "forge", itemId);
+  if (!recipe || !JH.ITEMS[itemId]) return { ok: false, text: "打不了这个。" };
+  if (state.copper < recipe.cost) return { ok: false, text: "铜钱不够，要 " + recipe.cost + " 文。", recipe: recipe };
+  var missing = [];
+  (recipe.mats || []).forEach(function (m) {
+    if (JH.itemQty(state, m.id) < m.n) missing.push(JH.ITEMS[m.id].name + "×" + m.n);
+  });
+  if (missing.length) return { ok: false, text: "材料还缺" + missing.join("、") + "。", recipe: recipe };
+  return { ok: true, text: "可以打造" + JH.ITEMS[itemId].name + "。", recipe: recipe };
+};
+
+JH.forge = function (state, shopId, itemId) {
+  var info = JH.forgeInfo(state, shopId, itemId);
+  if (!info.ok) return info;
+  state.copper -= info.recipe.cost;
+  info.recipe.mats.forEach(function (m) { JH.removeItem(state, m.id, m.n); });
+  JH.addItem(state, itemId, 1);
+  state.flags["forge:" + itemId] = 1;
+  return { ok: true, text: "铁匠把" + JH.ITEMS[itemId].name + "推到你面前。" };
 };
 
 JH.masterHeal = function (state) {
@@ -895,6 +1026,15 @@ JH.resolveChoice = function (state, event, choiceId, battle) {
   };
 };
 
+function noteCleanPractice(state, lines) {
+  state.flags.cleanPractice = (state.flags.cleanPractice || 0) + 1;
+  if (state.flags.cleanPractice % 2 === 0) {
+    state.attrs.will += 1;
+    lines.push("心性稳了一分。");
+  }
+}
+JH.noteCleanPractice = noteCleanPractice;
+
 JH.standardPractice = function (state) {
   if (!state.sect || !JH.SECTS[state.sect]) {
     state.prof.fist += 3 + rand(2);
@@ -903,10 +1043,12 @@ JH.standardPractice = function (state) {
     state.prof.nei += 2;
     var pot0 = 5 + Math.round(state.attrs.int * 0.15);
     state.potential += pot0;
+    var linesW = ["你在空地上把拳脚和兵器又走了一遍。招式还粗，手脚却比昨日熟一点。", "潜能 +" + pot0 + "。"];
+    noteCleanPractice(state, linesW);
     state.mp = Math.max(0, state.mp - 6);
     state.time = (state.time + 1) % 4;
     JH.clampVitals(state);
-    return { lines: ["你在空地上把拳脚和兵器又走了一遍。招式还粗，手脚却比昨日熟一点。", "潜能 +" + pot0 + "。"], potential: pot0, hpLoss: 0, bad: false };
+    return { lines: linesW, potential: pot0, hpLoss: 0, bad: false };
   }
   var pot = 7 + Math.round(state.attrs.int * 0.22);
   var lines = [];
@@ -976,6 +1118,7 @@ JH.standardPractice = function (state) {
   }
   state.potential += pot;
   state.contrib += 1;
+  if (!bad) noteCleanPractice(state, lines);
   state.mp = Math.max(0, state.mp - 8);
   if (["chanwu", "qingwei", "jinding", "yunhe", "biyu"].indexOf(sect) >= 0) {
     state.mp = Math.min(JH.maxMp(state), state.mp + healAmount(state, 18));
@@ -1318,8 +1461,11 @@ JH.npcView = function (state, id) {
   }
   var npc = JH.NPCS[id];
   if (!npc) return { title: "路人", text: "对方看了你一眼。", actions: [] };
+  if (npc.role === "rumor") {
+    return { title: "茶棚传闻", text: JH.rumorText(state), actions: [] };
+  }
   if (npc.role === "talk") {
-    var line = npc.lines[rand(npc.lines.length)];
+    var line = (npc.lines && npc.lines.length) ? npc.lines[rand(npc.lines.length)] : "对方看了你一眼。";
     var actions = [];
     if (npc.task) {
       var cur = state.tasks[npc.task];
@@ -1332,12 +1478,25 @@ JH.npcView = function (state, id) {
     return { title: id === "herb" ? "采药人" : "路人", text: id === "herb" && !state.tasks.herb ? "采药人靠在树上，小腿肿着：「河谷里有条毒蛇，我过不去。你若除了它，我有疗伤的药。」" : line, actions: actions };
   }
   if (npc.role === "inn") {
-    return { title: "客栈", text: "伙计打了个哈欠：「一晚 10 文。睡到清晨，伤只能好一半。」", actions: [{ id: "rest", label: "住店" }] };
+    return {
+      title: "客栈",
+      text: "伙计指了指柜上的账：「住店 10 文，睡到清晨，伤好一半。热汤 18 文，人会缓得更透。」" + JH.rumorBrief(state),
+      actions: [{ id: "meal", label: "热汤（18文）" }, { id: "rest", label: "住店（10文）" }]
+    };
   }
   if (npc.role === "shop") {
     var actions2 = [{ id: "shop", label: "看看货物" }];
-    if (npc.shop === "clinic") actions2.push({ id: "heal", label: "疗伤（22文）" });
-    var text = npc.shop === "clinic" ? "掌柜放下药秤：「金创、回气、疗伤散都有。带伤的话，躺一会儿也行。」" : "铁匠把铁锤往砧上一顿：「刀、剑、衣甲，看你要哪样。」";
+    if (npc.shop === "clinic") {
+      actions2.push({ id: "heal", label: "疗伤（22文）" });
+      actions2.push({ id: "brew", label: "两株药草换金创" });
+    }
+    if (npc.shop === "smith") {
+      actions2.push({ id: "forge", label: "打造" });
+    }
+    if (JH.SHOPS[npc.shop] && JH.SHOPS[npc.shop].buy) actions2.push({ id: "sell", label: "卖材料" });
+    var text = npc.shop === "clinic"
+      ? "掌柜放下药秤：「金创、回气、疗伤散都有。药草我收，两株也能换一瓶金创。带伤的话，躺一会儿也行。」"
+      : "铁匠把铁锤往砧上一顿：「刀剑衣甲都有。皮、骨、铁砂我收。材料够了，也能给你打一件。」";
     if (npc.task) {
       var cur2 = state.tasks[npc.task];
       var task2 = JH.TASKS[npc.task];
@@ -1354,9 +1513,21 @@ JH.npcView = function (state, id) {
   if (state.gender === "male" && state.sect === "jinding") textm = "静念师太说：「俗家弟子住外院，戒律并不比庵里松。」";
   var actionsm = [];
   var les = state.tasks.lessons;
-  if (!les) actionsm.push({ id: "accept", label: "领功课" });
-  else if (les.status === "active" && les.progress >= JH.TASKS.lessons.need) actionsm.push({ id: "turnin", label: "交差" });
+  if (!les) actionsm.push({ id: "accept:lessons", label: "领功课" });
+  else if (les.status === "active" && les.progress >= JH.TASKS.lessons.need) actionsm.push({ id: "turnin:lessons", label: "交差" });
   else if (les.status === "active") textm += "（功课 " + les.progress + "/3）";
+  var border = state.tasks.border;
+  if (les && les.status === "done" && !border) {
+    textm = sect.master + "说：「功课够了。荒原东北的废壑里有边关旧甲，你去看一眼再回来。甲片留给铁匠也行。」";
+    actionsm.push({ id: "accept:border", label: "领差事·边关旧甲" });
+  } else if (border && border.status === "active") {
+    textm = sect.master + (JH.taskReady(state, "border")
+      ? "说：「废壑的旧甲，你看见了？」"
+      : "说：「废壑在雁门荒原东北。看见旧甲再回来。」");
+    if (JH.taskReady(state, "border")) actionsm.push({ id: "turnin:border", label: "交差·边关旧甲" });
+  } else if (border && border.status === "done") {
+    textm = sect.master + "说：「旧甲的事了了。废垒和禁地还在更北，量力而行。」";
+  }
   actionsm.push({ id: "heal", label: "请师父看伤" });
   return { title: "师父·" + sect.master, text: textm, actions: actionsm, task: "lessons" };
 };

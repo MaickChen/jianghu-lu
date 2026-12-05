@@ -6,6 +6,7 @@ function enemy(id, tag) {
 }
 function explore() { return { kind: "explore", name: "四处看看", tag: "探索" }; }
 function npc(id, name, tag) { return { kind: "npc", id: id, name: name, tag: tag || "交谈" }; }
+function site(id, name) { return { kind: "site", id: id, name: name, tag: "看看" }; }
 
 JH.PLACES = {
   gate: {
@@ -72,13 +73,16 @@ JH.PLACES = {
   town: {
     id: "town",
     name: "青石镇",
-    desc: "青石街巷人声不断。药铺、铁匠铺与客栈挨在一起，酒香和药味混成一团。这里可以疗伤、买药、住店。",
+    desc: function (s) {
+      return "青石街巷人声不断。药铺、铁匠铺与客栈挨在一起。" + JH.rumorBrief(s);
+    },
     tags: ["town", "safe"], danger: 0, rec: "入门", safe: true,
     exits: [
       { dir: "北", to: "path", label: "山道" },
       { dir: "东", to: "road", label: "官道" }
     ],
     nearby: [
+      npc("rumor", "茶棚传闻", "听听"),
       npc("yaopu", "药铺掌柜", "买卖"),
       npc("smith", "铁匠", "买卖"),
       npc("inn", "客栈伙计", "歇脚")
@@ -151,7 +155,7 @@ JH.PLACES = {
       { dir: "东", to: "woods", label: "苍莽林" },
       { dir: "北", to: "ferry", label: "北渡" }
     ],
-    nearby: [enemy("snake"), enemy("pirate"), npc("herb", "采药人", "求助"), explore()],
+    nearby: [site("reed", "芦苇药荡"), enemy("snake"), enemy("pirate"), npc("herb", "采药人", "求助"), explore()],
     encounters: ["snake", "pirate"],
     find: ["cao", "poisonbag", "yao"]
   },
@@ -186,9 +190,10 @@ JH.PLACES = {
     exits: [
       { dir: "南", to: "ferry", label: "北渡" },
       { dir: "东", to: "fort", label: "边关废垒" },
+      { dir: "东北", to: "ravine", label: "废壑" },
       { dir: "西", to: "forbid", label: "禁地外围" }
     ],
-    nearby: [enemy("waste-wolf"), enemy("rider"), explore()],
+    nearby: [site("wall", "断墙箭垛"), enemy("waste-wolf"), enemy("rider"), explore()],
     encounters: ["waste-wolf", "rider"],
     night: "waste-wolf",
     find: ["bone", "sand", "yao"]
@@ -200,9 +205,10 @@ JH.PLACES = {
     tags: ["ruin", "fort", "high"], danger: 2, rec: "融会",
     exits: [
       { dir: "西", to: "waste", label: "荒原" },
+      { dir: "西南", to: "ravine", label: "废壑" },
       { dir: "北", to: "sanctum", label: "九玄石室" }
     ],
-    nearby: [enemy("deserter"), enemy("captain"), explore()],
+    nearby: [site("banner", "旗杆旧匣"), enemy("deserter"), enemy("captain"), explore()],
     encounters: ["deserter", "captain"],
     find: ["sand", "token", "page"]
   },
@@ -219,6 +225,19 @@ JH.PLACES = {
     encounters: ["cultist", "guard"],
     find: ["page", "blood", "xiang"]
   },
+  ravine: {
+    id: "ravine",
+    name: "废壑",
+    desc: "荒原东北裂开一道深壑，风从底下往上灌。锈甲和骨殖堆在一起，有人专在这里捡死人留下的东西。",
+    tags: ["wild", "ravine", "high"], danger: 2, rec: "融会",
+    exits: [
+      { dir: "西南", to: "waste", label: "荒原" },
+      { dir: "东", to: "fort", label: "废垒" }
+    ],
+    nearby: [site("ravine-plate", "壑底旧甲"), enemy("scavenger", "凶险"), explore()],
+    encounters: ["scavenger", "waste-wolf"],
+    find: ["bone", "sand", "pelt"]
+  },
   sanctum: {
     id: "sanctum",
     name: "九玄石室",
@@ -234,8 +253,32 @@ JH.PLACES = {
   }
 };
 
+JH.SITES = {
+  reed: {
+    items: [{ id: "cao", n: 3 }, { id: "liao", n: 1 }],
+    text: "芦苇根下缠着一簇还绿着的草。你割了几株，又摸到一只没开封的疗伤散。",
+    again: "药荡已经被你割过，只剩下断茎。"
+  },
+  wall: {
+    items: [{ id: "bone", n: 2 }, { id: "pelt", n: 1 }],
+    text: "断墙的箭垛里卡着两截兽骨，旁边一卷被风吹干的皮。",
+    again: "箭垛里空了，风还在灌。"
+  },
+  banner: {
+    items: [{ id: "sand", n: 2 }, { id: "page", n: 1 }],
+    text: "旗杆下有一只裂开的木匣。里面是铁砂，还有一张受了潮的残页。",
+    again: "木匣还在，里面已经没什么可拿的。"
+  },
+  "ravine-plate": {
+    items: [{ id: "plate", n: 1 }],
+    text: "壑底的锈甲已经散了。你揭下一片还能认得形状的甲叶。可以交给铁匠，也可以回去告诉师父你看见了。",
+    again: "旧甲只剩一堆看不出形状的锈片。"
+  }
+};
+
 JH.NPCS = {
   master: { id: "master", role: "master" },
+  rumor: { id: "rumor", role: "rumor" },
   yaopu: { id: "yaopu", role: "shop", shop: "clinic", task: "wolves" },
   smith: { id: "smith", role: "shop", shop: "smith" },
   inn: { id: "inn", role: "inn" },
@@ -246,7 +289,13 @@ JH.NPCS = {
       "「公子若往苍莽林去，最好先在镇上把药备足。」"
     ]
   },
-  herb: { id: "herb", role: "talk", task: "herb" },
+  herb: {
+    id: "herb", role: "talk", task: "herb",
+    lines: [
+      "采药人坐在石头上，小腿还肿着：「蛇若除了，这河谷才像个能采药的地方。」",
+      "「再往北渡走就是荒原。你要是气血还浅，就别装成去过的人。」"
+    ]
+  },
   keeper: {
     id: "keeper", role: "talk",
     lines: [

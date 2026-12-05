@@ -609,6 +609,21 @@ JH.EVENTS = JH.EVENTS || [];
   });
 
   C({
+    id: "c-ravine-wind", phase: ["before", "mid"], placeTags: ["ravine", "waste", "fort"], weight: 3, cooldown: 4,
+    title: "壑风",
+    text: ["风从废壑底下翻上来，带着铁锈和干骨的味道。", "{foe}被风一吹，脚步顿了顿。", "风里有一片甲叶在跳，像是从旧甲上吹下来的。"],
+    choices: [
+      { id: "snatch", label: "先抢甲叶", outcomes: [
+        O(55, ["你抢在它前面按住那片甲叶。", "甲叶薄，可形状还在。"], { items: [{ id: "plate", n: 1 }], enemyHp: -6 }),
+        O(45, ["你弯腰的时候，{foe}已经到了。", "甲叶没拿到，肩上先挨了一下。"], { hp: -14 })
+      ]},
+      { id: "ignore", label: "不管地上的东西", outcomes: [
+        O(100, ["你盯着{foe}，不看那片甲。", "风还在灌，你的步子却更稳。"], { prof: { qing: 2 }, potential: 2 })
+      ]}
+    ]
+  });
+
+  C({
     id: "c-herb-belt", phase: ["after"], placeTags: ["forest", "water", "wild"], weight: 1, cooldown: 5,
     title: "腰间的药葫芦",
     text: ["{foe}腰间挂着一只小葫芦，塞子还是新的。", "摇起来有水声。可能是药，也可能是别的。", "喝一口试试，还是只把它收好。"],

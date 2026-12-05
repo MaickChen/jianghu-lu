@@ -212,6 +212,37 @@ assert(imported.ok && imported.state.level === hero.level, "import");
 const offline = await JH.net.chat("你好");
 assert(offline.ok === false && offline.message.includes("联机尚未接入"), "offline message");
 
+const mid = JH.newGame({ name: "衡", gender: "male", sect: "yunyou", forceJoin: true });
+assert(!JH.acceptTask(mid, "border").ok, "border waits for lessons");
+mid.tasks.lessons = { status: "done", progress: 3 };
+assert(JH.acceptTask(mid, "border").ok, "border accepted");
+assert(JH.rumorText(mid).includes("废壑"), "rumor names ravine");
+assert(!JH.turnIn(mid, "border").ok, "border not seen yet");
+mid.place = "ravine";
+const looked = JH.survey(mid, "ravine-plate");
+assert(looked.ok && JH.itemQty(mid, "plate") === 1, "plate from ravine");
+assert(!JH.survey(mid, "ravine-plate").ok, "plate once");
+assert(JH.taskReady(mid, "border"), "border ready");
+const turned = JH.turnIn(mid, "border");
+assert(turned.ok && mid.tasks.border.status === "done" && mid.contrib >= 6, "border reward");
+assert(JH.itemQty(mid, "plate") === 1, "plate kept for smith");
+mid.copper += 90;
+JH.addItem(mid, "bone", 2);
+const forged = JH.forge(mid, "smith", "heart");
+assert(forged.ok && JH.itemQty(mid, "heart") === 1 && JH.itemQty(mid, "plate") === 0, "forge heart");
+assert(!JH.forge(mid, "smith", "heart").ok, "forge needs mats again");
+JH.addItem(mid, "cao", 2);
+assert(JH.brew(mid).ok && JH.itemQty(mid, "yao") >= 1, "brew yao");
+const willBefore = mid.attrs.will;
+for (let i = 0; i < 24; i++) JH.standardPractice(mid);
+assert(mid.attrs.will >= willBefore + 4, "will from practice " + mid.attrs.will);
+mid.realm = 1;
+mid.level = 8;
+mid.skills.canglong.lv = 4;
+const gate = JH.advanceInfo(mid);
+assert(gate.next === "融会", "next realm");
+assert(!gate.missing.some((m) => m.indexOf("心性") === 0), "will no longer blocks 融会 " + gate.missing.join(","));
+
 const lines = new Set();
 JH.SECT_ORDER.forEach((id) => {
   const s = JH.newGame({ name: "甲", gender: "female", sect: id, forceJoin: true });

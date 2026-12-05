@@ -100,20 +100,23 @@ var JH = globalThis.JH || (globalThis.JH = {});
       return "<button class=\"exit\" type=\"button\" data-go=\"" + e.to + "\"><span class=\"dir\">" + esc(e.dir) + "</span><span class=\"to\">" + esc(e.label) + "</span></button>";
     }).join("");
     var rows = JH.nearbyOf(state).map(function (n) {
+      var tag = n.tag;
+      if (n.kind === "site" && state.flags["site:" + n.id]) tag = "已看过";
       var tagClass = n.kind === "enemy" ? "tag" : "tag mute";
-      if (n.tag === "凶险" || n.tag === "头目" || n.tag === "夜行") tagClass = "tag";
+      if (tag === "凶险" || tag === "头目" || tag === "夜行") tagClass = "tag";
       var attrs = n.kind === "enemy"
         ? "data-fight=\"" + n.monster + "\""
         : n.kind === "explore" ? "data-explore=\"1\""
+        : n.kind === "site" ? "data-site=\"" + n.id + "\""
         : n.kind === "gate" ? "data-gate=\"" + n.id + "\""
         : n.kind === "trial" ? "data-trial=\"" + n.id + "\""
         : n.kind === "join" ? "data-join=\"" + n.id + "\""
         : n.kind === "joinlist" ? "data-joinlist=\"1\""
         : "data-npc=\"" + n.id + "\"";
-      return "<button class=\"row\" type=\"button\" " + attrs + "><span class=\"name\">" + esc(n.name) + "</span><span class=\"" + tagClass + "\">" + esc(n.tag) + "</span></button>";
+      return "<button class=\"row\" type=\"button\" " + attrs + "><span class=\"name\">" + esc(n.name) + "</span><span class=\"" + tagClass + "\">" + esc(tag) + "</span></button>";
     }).join("");
     var tasks = Object.keys(state.tasks).filter(function (id) { return state.tasks[id].status === "active"; }).map(function (id) {
-      return JH.TASKS[id].name + " " + state.tasks[id].progress + "/" + JH.TASKS[id].need;
+      return JH.taskLabel(state, id);
     });
     var logs = (state.log || []).slice(-4).map(function (line) { return "<p>" + esc(line) + "</p>"; }).join("");
     $("screen-world").innerHTML =
@@ -576,6 +579,9 @@ var JH = globalThis.JH || (globalThis.JH = {});
             showDeath(false);
             return;
           }
+          var willLines = [];
+          JH.noteCleanPractice(state, willLines);
+          if (willLines[0]) JH.pushLog(state, willLines[0]);
           if (result.followFight) startFight(result.followFight, { noEvent: true });
           if (result.go) showTab("world");
           commit("practice", { sect: state.sect, place: state.place, potentialGain: 0 });
@@ -649,6 +655,70 @@ var JH = globalThis.JH || (globalThis.JH = {});
     });
   }
 
+  function showSell(shopId) {
+    var shop = JH.SHOPS[shopId];
+    var offers = (shop.buy || []).filter(function (g) { return JH.itemQty(state, g.id) > 0; });
+    var buttons = offers.map(function (g) {
+      return { id: "sell:" + g.id, label: "卖" + JH.ITEMS[g.id].name + " · " + g.price + "文" };
+    });
+    buttons.push({ id: "close", label: "离开", primary: false });
+    showSheet({
+      kicker: shop.name,
+      title: "收购",
+      paragraphs: [offers.length ? "一件一件收。铜钱 " + state.copper + " 文。" : "你身上没有这里要收的材料。"],
+      buttons: buttons,
+      onAct: function (act) {
+        if (act === "close") { hideModal(); return; }
+        if (act.indexOf("sell:") === 0) {
+          var res = JH.sell(state, shopId, act.slice(5));
+          toast(res.text);
+          commit("inventory", { reason: "sell" });
+          renderAll();
+          showSell(shopId);
+        }
+      }
+    });
+  }
+
+  function forgeNeed(recipe) {
+    return (recipe.mats || []).map(function (m) { return JH.ITEMS[m.id].name + "×" + m.n; }).join("、") + "，" + recipe.cost + "文";
+  }
+
+  function showForge(shopId) {
+    var shop = JH.SHOPS[shopId];
+    var lines = (shop.forge || []).map(function (recipe) {
+      var info = JH.forgeInfo(state, shopId, recipe.id);
+      return JH.ITEMS[recipe.id].name + "：" + forgeNeed(recipe) + (info.ok ? "。" : "（还不行）");
+    });
+    var buttons = (shop.forge || []).map(function (recipe) {
+      return { id: "forge:" + recipe.id, label: "打造" + JH.ITEMS[recipe.id].name };
+    });
+    buttons.push({ id: "close", label: "离开", primary: false });
+    showSheet({
+      kicker: shop.name,
+      title: "打造",
+      paragraphs: lines.length ? lines : ["眼下没有可打的东西。"],
+      buttons: buttons,
+      onAct: function (act) {
+        if (act === "close") { hideModal(); return; }
+        if (act.indexOf("forge:") === 0) {
+          var res = JH.forge(state, shopId, act.slice(6));
+          toast(res.text);
+          commit("inventory", { reason: "forge" });
+          renderAll();
+          if (res.ok) hideModal();
+          else showForge(shopId);
+        }
+      }
+    });
+  }
+
+  function taskActId(act, npc) {
+    var cut = act.indexOf(":");
+    if (cut > 0) return act.slice(cut + 1);
+    return (npc && npc.task) || "lessons";
+  }
+
   function showNpc(id) {
     var view = JH.npcView(state, id);
     var buttons = (view.actions || []).map(function (a, i) { return { id: a.id, label: a.label, primary: i === 0 }; });
@@ -661,12 +731,16 @@ var JH = globalThis.JH || (globalThis.JH = {});
         if (act === "close") { hideModal(); return; }
         var npc = JH.NPCS[id];
         if (act === "shop") { showShop(npc.shop); return; }
+        if (act === "sell") { showSell(npc.shop); return; }
+        if (act === "forge") { showForge(npc.shop); return; }
         var res = null;
-        if (act === "heal" && npc.role === "shop") res = JH.clinic(state);
+        if (act === "heal" && npc && npc.role === "shop") res = JH.clinic(state);
         else if (act === "heal") res = JH.masterHeal(state);
         else if (act === "rest") res = JH.rest(state);
-        else if (act === "accept") res = JH.acceptTask(state, npc.task || "lessons");
-        else if (act === "turnin") res = JH.turnIn(state, npc.task || "lessons");
+        else if (act === "meal") res = JH.meal(state);
+        else if (act === "brew") res = JH.brew(state);
+        else if (act.indexOf("accept") === 0) res = JH.acceptTask(state, taskActId(act, npc));
+        else if (act.indexOf("turnin") === 0) res = JH.turnIn(state, taskActId(act, npc));
         hideModal();
         if (res) toast(res.text);
         commit(act === "buy" ? "inventory" : "presence");
@@ -1012,6 +1086,14 @@ var JH = globalThis.JH || (globalThis.JH = {});
       }
       var fight = e.target.closest("[data-fight]");
       if (fight) { startFight(fight.dataset.fight); return; }
+      var siteBtn = e.target.closest("[data-site]");
+      if (siteBtn) {
+        var seen = JH.survey(state, siteBtn.dataset.site);
+        toast(seen.text);
+        commit("inventory");
+        renderAll();
+        return;
+      }
       if (e.target.closest("[data-explore]")) {
         var ex = JH.explore(state);
         if (ex.type === "fight") {
