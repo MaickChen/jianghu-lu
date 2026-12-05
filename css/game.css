@@ -284,6 +284,7 @@ img { display: block; max-width: 100%; }
 .kicker { font-size: 12px; letter-spacing: 0.22em; color: var(--cinnabar); margin-bottom: 4px; }
 .sheet p { font-family: var(--serif); font-size: 15.5px; line-height: 1.8; margin: 0 0 10px; color: var(--ink-2); }
 .event-actions, .sheet-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.sheet-actions .btn { letter-spacing: 0.06em; font-size: 15px; }
 .hidden { display: none !important; }
 .boot {
   position: absolute; inset: 0; z-index: 80; background: var(--paper);
@@ -294,6 +295,9 @@ img { display: block; max-width: 100%; }
 #death .prose { text-align: center; margin: 8px 0; }
 .boot h1 { font-family: var(--serif); font-weight: 600; letter-spacing: 0.28em; text-align: center; margin: 12px 0 6px; font-size: 28px; }
 .boot-lead { text-align: center; color: var(--ink-3); font-size: 13px; line-height: 1.7; margin: 0 0 16px; }
+.tale-mark { text-align: center; letter-spacing: 0.28em; color: var(--cinnabar); font-size: 12px; margin-top: 8px; }
+.tale-title { letter-spacing: 0.12em; }
+.tale p { font-family: var(--serif); font-size: 17px; line-height: 1.95; color: var(--ink); margin: 0 0 18px; }
 .boot-scroll { flex: 1; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; }
 .sect-scroll { padding-bottom: 28px; }
 .boot-foot { flex: 0 0 auto; padding-top: 8px; background: var(--paper); }

@@ -212,6 +212,77 @@ assert(imported.ok && imported.state.level === hero.level, "import");
 const offline = await JH.net.chat("你好");
 assert(offline.ok === false && offline.message.includes("联机尚未接入"), "offline message");
 
+const mid = JH.newGame({ name: "衡", gender: "male", sect: "yunyou", forceJoin: true });
+assert(!JH.acceptTask(mid, "border").ok, "border waits for lessons");
+mid.tasks.lessons = { status: "done", progress: 3 };
+assert(JH.acceptTask(mid, "border").ok, "border accepted");
+assert(JH.rumorText(mid).includes("废壑"), "rumor names ravine");
+assert(!JH.acceptTask(mid, "inscription").ok, "inscription waits for border");
+assert(!JH.turnIn(mid, "border").ok, "border not seen yet");
+mid.place = "ravine";
+const looked = JH.survey(mid, "ravine-plate");
+assert(looked.ok && JH.itemQty(mid, "plate") === 1, "plate from ravine");
+assert(!JH.survey(mid, "ravine-plate").ok, "plate once");
+assert(JH.taskReady(mid, "border"), "border ready");
+const turned = JH.turnIn(mid, "border");
+assert(turned.ok && mid.tasks.border.status === "done" && mid.contrib >= 6, "border reward");
+assert(JH.acceptTask(mid, "inscription").ok, "inscription accepted");
+assert(JH.rumorText(mid).includes("石室"), "rumor names chamber");
+assert(JH.npcView(mid, "veteran").text.includes("石室"), "veteran points north");
+const wall = JH.survey(mid, "sanctum-wall");
+assert(wall.ok && wall.text.includes(JH.WALL_LINE.yunyou), "sect reads the wall");
+assert(JH.itemQty(mid, "page") >= 1, "wall page");
+assert(JH.taskReady(mid, "inscription"), "inscription ready");
+assert(JH.turnIn(mid, "inscription").ok && mid.tasks.inscription.status === "done", "inscription reward");
+assert(JH.survey(mid, "forbid-stone").ok && JH.itemQty(mid, "xiang") >= 1, "forbid stone");
+assert(!JH.survey(mid, "sanctum-wall").ok, "wall once");
+assert(JH.itemQty(mid, "plate") === 1, "plate kept for smith");
+mid.copper += 90;
+JH.addItem(mid, "bone", 2);
+const forged = JH.forge(mid, "smith", "heart");
+assert(forged.ok && JH.itemQty(mid, "heart") === 1 && JH.itemQty(mid, "plate") === 0, "forge heart");
+assert(!JH.forge(mid, "smith", "heart").ok, "forge needs mats again");
+JH.addItem(mid, "cao", 2);
+assert(JH.brew(mid).ok && JH.itemQty(mid, "yao") >= 1, "brew yao");
+const willBefore = mid.attrs.will;
+for (let i = 0; i < 24; i++) JH.standardPractice(mid);
+assert(mid.attrs.will >= willBefore + 4, "will from practice " + mid.attrs.will);
+mid.realm = 1;
+mid.level = 8;
+mid.skills.canglong.lv = 4;
+const gate = JH.advanceInfo(mid);
+assert(gate.next === "融会", "next realm");
+assert(!gate.missing.some((m) => m.indexOf("心性") === 0), "will no longer blocks 融会 " + gate.missing.join(","));
+
+assert(JH.practiceBacklash({ deviation: 2, hp: -14 }), "deviation backlash");
+assert(JH.practiceBacklash({ poison: 2 }), "poison backlash");
+assert(JH.practiceBacklash({ cold: 2 }), "cold backlash");
+assert(JH.practiceBacklash({ injury: 1, hp: -14 }), "injury backlash");
+assert(!JH.practiceBacklash({ hp: -14, potential: 6 }), "hp cost alone is clean");
+assert(!JH.practiceBacklash({ deviation: 0, clearDeviation: true }), "quelling fire is clean");
+assert(!JH.practiceBacklash({ cold: -2, hp: 6 }), "warming is clean");
+const scroll = JH.EVENTS.find((e) => e.id === "p-scroll");
+const fiery = JH.newGame({ name: "丙", gender: "male", sect: "liehuo", forceJoin: true });
+let sawBacklash = false;
+let sawClean = false;
+for (let i = 0; i < 40 && !(sawBacklash && sawClean); i++) {
+  fiery.attrs.will = 10;
+  fiery.status.deviation = 0;
+  fiery.flags.cleanPractice = 1;
+  const res = JH.resolveChoice(fiery, scroll, "more", null);
+  if (res.backlash) {
+    sawBacklash = true;
+    assert(fiery.status.deviation > 0, "scroll backlash deviation");
+    assert(fiery.attrs.will === 10, "backlash does not raise will");
+  } else {
+    sawClean = true;
+    assert(fiery.status.deviation === 0, "clean scroll");
+    JH.noteCleanPractice(fiery, []);
+    assert(fiery.attrs.will === 11, "clean scroll counts");
+  }
+}
+assert(sawBacklash && sawClean, "both scroll outcomes");
+
 const lines = new Set();
 JH.SECT_ORDER.forEach((id) => {
   const s = JH.newGame({ name: "甲", gender: "female", sect: id, forceJoin: true });

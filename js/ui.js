@@ -100,20 +100,23 @@ var JH = globalThis.JH || (globalThis.JH = {});
       return "<button class=\"exit\" type=\"button\" data-go=\"" + e.to + "\"><span class=\"dir\">" + esc(e.dir) + "</span><span class=\"to\">" + esc(e.label) + "</span></button>";
     }).join("");
     var rows = JH.nearbyOf(state).map(function (n) {
+      var tag = n.tag;
+      if (n.kind === "site" && state.flags["site:" + n.id]) tag = "已看过";
       var tagClass = n.kind === "enemy" ? "tag" : "tag mute";
-      if (n.tag === "凶险" || n.tag === "头目" || n.tag === "夜行") tagClass = "tag";
+      if (tag === "凶险" || tag === "头目" || tag === "夜行") tagClass = "tag";
       var attrs = n.kind === "enemy"
         ? "data-fight=\"" + n.monster + "\""
         : n.kind === "explore" ? "data-explore=\"1\""
+        : n.kind === "site" ? "data-site=\"" + n.id + "\""
         : n.kind === "gate" ? "data-gate=\"" + n.id + "\""
         : n.kind === "trial" ? "data-trial=\"" + n.id + "\""
         : n.kind === "join" ? "data-join=\"" + n.id + "\""
         : n.kind === "joinlist" ? "data-joinlist=\"1\""
         : "data-npc=\"" + n.id + "\"";
-      return "<button class=\"row\" type=\"button\" " + attrs + "><span class=\"name\">" + esc(n.name) + "</span><span class=\"" + tagClass + "\">" + esc(n.tag) + "</span></button>";
+      return "<button class=\"row\" type=\"button\" " + attrs + "><span class=\"name\">" + esc(n.name) + "</span><span class=\"" + tagClass + "\">" + esc(tag) + "</span></button>";
     }).join("");
     var tasks = Object.keys(state.tasks).filter(function (id) { return state.tasks[id].status === "active"; }).map(function (id) {
-      return JH.TASKS[id].name + " " + state.tasks[id].progress + "/" + JH.TASKS[id].need;
+      return JH.taskLabel(state, id);
     });
     var logs = (state.log || []).slice(-4).map(function (line) { return "<p>" + esc(line) + "</p>"; }).join("");
     $("screen-world").innerHTML =
@@ -576,6 +579,11 @@ var JH = globalThis.JH || (globalThis.JH = {});
             showDeath(false);
             return;
           }
+          if (!result.backlash) {
+            var willLines = [];
+            JH.noteCleanPractice(state, willLines);
+            if (willLines[0]) JH.pushLog(state, willLines[0]);
+          }
           if (result.followFight) startFight(result.followFight, { noEvent: true });
           if (result.go) showTab("world");
           commit("practice", { sect: state.sect, place: state.place, potentialGain: 0 });
@@ -649,6 +657,70 @@ var JH = globalThis.JH || (globalThis.JH = {});
     });
   }
 
+  function showSell(shopId) {
+    var shop = JH.SHOPS[shopId];
+    var offers = (shop.buy || []).filter(function (g) { return JH.itemQty(state, g.id) > 0; });
+    var buttons = offers.map(function (g) {
+      return { id: "sell:" + g.id, label: "卖" + JH.ITEMS[g.id].name + " · " + g.price + "文" };
+    });
+    buttons.push({ id: "close", label: "离开", primary: false });
+    showSheet({
+      kicker: shop.name,
+      title: "收购",
+      paragraphs: [offers.length ? "一件一件收。铜钱 " + state.copper + " 文。" : "你身上没有这里要收的材料。"],
+      buttons: buttons,
+      onAct: function (act) {
+        if (act === "close") { hideModal(); return; }
+        if (act.indexOf("sell:") === 0) {
+          var res = JH.sell(state, shopId, act.slice(5));
+          toast(res.text);
+          commit("inventory", { reason: "sell" });
+          renderAll();
+          showSell(shopId);
+        }
+      }
+    });
+  }
+
+  function forgeNeed(recipe) {
+    return (recipe.mats || []).map(function (m) { return JH.ITEMS[m.id].name + "×" + m.n; }).join("、") + "，" + recipe.cost + "文";
+  }
+
+  function showForge(shopId) {
+    var shop = JH.SHOPS[shopId];
+    var lines = (shop.forge || []).map(function (recipe) {
+      var info = JH.forgeInfo(state, shopId, recipe.id);
+      return JH.ITEMS[recipe.id].name + "：" + forgeNeed(recipe) + (info.ok ? "。" : "（还不行）");
+    });
+    var buttons = (shop.forge || []).map(function (recipe) {
+      return { id: "forge:" + recipe.id, label: "打造" + JH.ITEMS[recipe.id].name };
+    });
+    buttons.push({ id: "close", label: "离开", primary: false });
+    showSheet({
+      kicker: shop.name,
+      title: "打造",
+      paragraphs: lines.length ? lines : ["眼下没有可打的东西。"],
+      buttons: buttons,
+      onAct: function (act) {
+        if (act === "close") { hideModal(); return; }
+        if (act.indexOf("forge:") === 0) {
+          var res = JH.forge(state, shopId, act.slice(6));
+          toast(res.text);
+          commit("inventory", { reason: "forge" });
+          renderAll();
+          if (res.ok) hideModal();
+          else showForge(shopId);
+        }
+      }
+    });
+  }
+
+  function taskActId(act, npc) {
+    var cut = act.indexOf(":");
+    if (cut > 0) return act.slice(cut + 1);
+    return (npc && npc.task) || "lessons";
+  }
+
   function showNpc(id) {
     var view = JH.npcView(state, id);
     var buttons = (view.actions || []).map(function (a, i) { return { id: a.id, label: a.label, primary: i === 0 }; });
@@ -661,12 +733,16 @@ var JH = globalThis.JH || (globalThis.JH = {});
         if (act === "close") { hideModal(); return; }
         var npc = JH.NPCS[id];
         if (act === "shop") { showShop(npc.shop); return; }
+        if (act === "sell") { showSell(npc.shop); return; }
+        if (act === "forge") { showForge(npc.shop); return; }
         var res = null;
-        if (act === "heal" && npc.role === "shop") res = JH.clinic(state);
+        if (act === "heal" && npc && npc.role === "shop") res = JH.clinic(state);
         else if (act === "heal") res = JH.masterHeal(state);
         else if (act === "rest") res = JH.rest(state);
-        else if (act === "accept") res = JH.acceptTask(state, npc.task || "lessons");
-        else if (act === "turnin") res = JH.turnIn(state, npc.task || "lessons");
+        else if (act === "meal") res = JH.meal(state);
+        else if (act === "brew") res = JH.brew(state);
+        else if (act.indexOf("accept") === 0) res = JH.acceptTask(state, taskActId(act, npc));
+        else if (act.indexOf("turnin") === 0) res = JH.turnIn(state, taskActId(act, npc));
         hideModal();
         if (res) toast(res.text);
         commit(act === "buy" ? "inventory" : "presence");
@@ -837,10 +913,79 @@ var JH = globalThis.JH || (globalThis.JH = {});
         "<div class=\"gender\"><button class=\"btn" + (draft.gender === "male" ? " on" : "") + "\" type=\"button\" data-gender=\"male\">男</button>" +
         "<button class=\"btn" + (draft.gender === "female" ? " on" : "") + "\" type=\"button\" data-gender=\"female\">女</button></div>" +
         "<div class=\"btn-row\"><button class=\"btn btn-ghost\" type=\"button\" id=\"btn-random\">随缘</button></div></div>" +
-        "<div class=\"boot-foot\"><button class=\"btn btn-ink\" type=\"button\" id=\"btn-start\">踏入青石镇</button>" +
-        "<p class=\"hint\">你还是白身。粗铁刀和两瓶金创药，先够在镇上走路。</p></div>";
+        "<div class=\"boot-foot\"><button class=\"btn btn-ink\" type=\"button\" id=\"btn-start\">确认姓名</button>" +
+        "<p class=\"hint\">你还是白身。名字定了，先听这一世从哪一脚迈出去。</p></div>";
       $("name-input").value = draft.name;
+      return;
     }
+    if (draft.step === "tale") {
+      var pages = talePages(draft.name, draft.gender);
+      var page = pages[draft.tale] || pages[0];
+      var last = draft.tale >= pages.length - 1;
+      var paras = page.paragraphs.map(function (p) { return "<p>" + esc(p) + "</p>"; }).join("");
+      boot.innerHTML =
+        "<div class=\"tale-mark\">" + esc(page.kicker) + " · " + (draft.tale + 1) + " / " + pages.length + "</div>" +
+        "<h1 class=\"tale-title\">" + esc(page.title) + "</h1>" +
+        "<div class=\"boot-scroll tale\">" + paras + "</div>" +
+        "<div class=\"boot-foot\"><button class=\"btn btn-ink\" type=\"button\" id=\"btn-tale\">" + (last ? "踏入青石镇" : "继续") + "</button></div>";
+    }
+  }
+
+  function talePages(name, gender) {
+    var ta = gender === "female" ? "她" : "他";
+    var youth = gender === "female" ? "少女" : "少年";
+    return [
+      {
+        kicker: "序",
+        title: "起风",
+        paragraphs: [
+          name + "顺着官道往南走。风从镇北的山道压下来，有铁腥，也有药铺的苦味。",
+          youth + "还是白身。" + ta + "腰间一把粗铁刀，怀里两瓶金创药。没有门派，也没有信物。"
+        ]
+      },
+      {
+        kicker: "序",
+        title: "十扇门",
+        paragraphs: [
+          "镇北的土路分成许多小路，通向十扇还关着的门。禅武、清微、剑岳、云游，再往深处还有幽陵、毒沼、烈火、碧屿、云鹤、金顶。",
+          "守门人只认门槛。拳脚、兵器、心性，一样一样写在嘴上。不够的人可以站在门外看，不能拜进去。"
+        ]
+      },
+      {
+        kicker: "序",
+        title: name,
+        paragraphs: [
+          "青石镇的街已经能听见人声。药铺、铁匠铺、客栈挨在一起。官道上有狼，也有野狗。",
+          name + "在镇口停了停。这一世还没有师父。" + ta + "先落脚，再看自己配不配走进某一扇门。"
+        ]
+      }
+    ];
+  }
+
+  function openTale() {
+    var input = $("name-input");
+    if (input) draft.name = input.value;
+    var name = (draft.name || "").trim();
+    if (!name || name.length > 8) {
+      toast("先起一个一到八字的名字。");
+      draft.step = "name";
+      renderBoot();
+      return;
+    }
+    draft.name = name;
+    draft.tale = 0;
+    draft.step = "tale";
+    renderBoot();
+  }
+
+  function advanceTale() {
+    var pages = talePages(draft.name, draft.gender);
+    if ((draft.tale || 0) < pages.length - 1) {
+      draft.tale += 1;
+      renderBoot();
+      return;
+    }
+    beginGame();
   }
 
   function renderJoinList() {
@@ -980,7 +1125,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
       if (e.target.id === "btn-rebirth-yes") { rebirth(); return; }
       if (state && state.dead) return;
 
-      if (e.target.id === "btn-start") { beginGame(); return; }
+      if (e.target.id === "btn-start") { openTale(); return; }
+      if (e.target.id === "btn-tale") { advanceTale(); return; }
       if (e.target.id === "btn-join-close") { $("boot").classList.add("hidden"); return; }
       if (e.target.id === "btn-join-do") {
         var joined = JH.joinSect(state, draft.look);
@@ -1012,6 +1158,14 @@ var JH = globalThis.JH || (globalThis.JH = {});
       }
       var fight = e.target.closest("[data-fight]");
       if (fight) { startFight(fight.dataset.fight); return; }
+      var siteBtn = e.target.closest("[data-site]");
+      if (siteBtn) {
+        var seen = JH.survey(state, siteBtn.dataset.site);
+        toast(seen.text);
+        commit("inventory");
+        renderAll();
+        return;
+      }
       if (e.target.closest("[data-explore]")) {
         var ex = JH.explore(state);
         if (ex.type === "fight") {
