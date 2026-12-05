@@ -76,7 +76,10 @@ JH.PLACES = {
     id: "town",
     name: "青石镇",
     desc: function (s) {
-      return "青石街巷人声不断。药铺、铁匠铺与客栈挨在一起。" + JH.rumorBrief(s);
+      var base = "青石街巷人声不断。药铺、铁匠铺与客栈挨在一起。";
+      if (s.time === 2) base = "黄昏的街上人少了。茶棚正在收桌子，药铺的灯还亮着。";
+      if (s.time === 3) base = "青石镇的夜已经静了。铺门关着，只有客栈还亮一盏灯。";
+      return base + JH.rumorBrief(s);
     },
     tags: ["town", "safe"], danger: 0, rec: "入门", safe: true,
     exits: [
@@ -95,14 +98,27 @@ JH.PLACES = {
   road: {
     id: "road",
     name: "青石镇外的官道",
-    desc: "官道两侧古槐成荫，风过时叶声沙沙。远处酒旗隐约可见，路边灌木里常有兽影一闪。",
+    desc: function (s) {
+      var base = "官道两侧古槐成荫，风过时叶声沙沙。远处酒旗隐约可见，路边灌木里常有兽影一闪。";
+      var jade = s.tasks && s.tasks.jade;
+      if (jade && jade.status === "active") base += "坡下有山贼，腰里别着一块不该属于他们的玉。";
+      var oath = s.tasks && s.tasks.oath;
+      if (oath && oath.status === "active" && !(s.flags && s.flags["oath-told"])) base += "要去废垒，先上北坡，再北渡，荒原往东。";
+      return base;
+    },
     tags: ["wild", "road", "low"], danger: 0, rec: "入门",
     exits: [
       { dir: "西", to: "town", label: "青石镇" },
       { dir: "东", to: "forest", label: "黑风林" },
       { dir: "北", to: "slope", label: "官道北坡" }
     ],
-    nearby: [npc("helianshuo", "赫连朔", "边关"), enemy("dog", "可挑战"), enemy("wolf"), explore()],
+    nearby: function (s) {
+      var list = [npc("helianshuo", "赫连朔", "边关"), enemy("dog", "可挑战"), enemy("wolf")];
+      var jade = s.tasks && s.tasks.jade;
+      if (jade && jade.status === "active") list.push(enemy("bandit", "寻玉"));
+      list.push(explore());
+      return list;
+    },
     encounters: ["dog", "wolf", "bandit"],
     night: "hungry-wolf",
     find: ["cao", "pelt", "yao"]
@@ -128,7 +144,8 @@ JH.PLACES = {
     tags: ["wild", "road", "low"], danger: 0, rec: "入门",
     exits: [
       { dir: "南", to: "road", label: "官道" },
-      { dir: "西", to: "woods", label: "苍莽林" }
+      { dir: "西", to: "woods", label: "苍莽林" },
+      { dir: "北", to: "ferry", label: "北渡" }
     ],
     nearby: [npc("jingci", "静慈", "师太"), enemy("bandit"), npc("merchant", "赶路商人", "路人"), explore()],
     encounters: ["bandit", "dog"],
@@ -180,6 +197,7 @@ JH.PLACES = {
     tags: ["road", "water", "mid"], danger: 1, rec: "小成",
     exits: [
       { dir: "南", to: "valley", label: "河谷" },
+      { dir: "东南", to: "slope", label: "官道北坡" },
       { dir: "北", to: "waste", label: "雁门荒原" }
     ],
     nearby: [enemy("ferry-blade"), explore()],
@@ -197,7 +215,12 @@ JH.PLACES = {
       { dir: "东北", to: "ravine", label: "废壑" },
       { dir: "西", to: "forbid", label: "禁地外围" }
     ],
-    nearby: [npc("helianshuo", "赫连朔", "边关"), site("wall", "断墙箭垛"), enemy("waste-wolf"), enemy("rider"), explore()],
+    nearby: function (s) {
+      var list = [npc("helianshuo", "赫连朔", "边关"), site("wall", "断墙箭垛"), enemy("waste-wolf"), enemy("rider")];
+      if (JH.threadBeat && JH.threadBeat(s, "helianshuo") >= 2) list.unshift(npc("hanli", "韩砺", "马队"));
+      list.push(explore());
+      return list;
+    },
     encounters: ["waste-wolf", "rider"],
     night: "waste-wolf",
     find: ["bone", "sand", "yao"]

@@ -495,7 +495,7 @@ JH.EVENTS = JH.EVENTS || [];
   });
 
   P({
-    id: "p-demon", weight: 2, cooldown: 5,
+    id: "p-demon", joined: true, weight: 2, cooldown: 5,
     title: "坐下之后看见另一个自己",
     text: ["你闭上眼，看见一个人坐在对面，脸是你的。", "他问你：若这一门不能让你赢，你还留吗？", "回答他，还是当他不存在。"],
     choices: [

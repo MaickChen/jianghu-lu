@@ -65,7 +65,9 @@ var JH = globalThis.JH || (globalThis.JH = {});
     if (state.status.deviation) tags.push("走火");
     if (state.status.demon) tags.push("心魔");
     if (state.status.precept) tags.push("破戒");
-    $("ailments").innerHTML = tags.map(function (t) { return "<span class=\"pill\">" + t + "</span>"; }).join("");
+    $("ailments").innerHTML = tags.map(function (t) {
+      return "<button class=\"pill\" type=\"button\" data-ail=\"" + esc(t) + "\">" + esc(t) + "</button>";
+    }).join("");
   }
 
   function renderStatus() {
@@ -101,7 +103,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
     }).join("");
     var rows = JH.nearbyOf(state).map(function (n) {
       var tag = n.tag;
-      if (n.kind === "enemy" && JH.MONSTERS[n.monster]) tag = JH.monsterMark(JH.MONSTERS[n.monster]);
+      if (n.kind === "enemy" && JH.MONSTERS[n.monster] && (!n.tag || n.tag === "可挑战")) tag = JH.monsterMark(JH.MONSTERS[n.monster]);
       if (n.kind === "site" && state.flags["site:" + n.id]) tag = "已看过";
       var tagClass = n.kind === "enemy" ? "tag" : "tag mute";
       if (tag === "凶险" || tag === "头目" || tag === "夜行") tagClass = "tag";
@@ -116,14 +118,20 @@ var JH = globalThis.JH || (globalThis.JH = {});
         : "data-npc=\"" + n.id + "\"";
       return "<button class=\"row\" type=\"button\" " + attrs + "><span class=\"name\">" + esc(n.name) + "</span><span class=\"" + tagClass + "\">" + esc(tag) + "</span></button>";
     }).join("");
-    var tasks = Object.keys(state.tasks).filter(function (id) { return state.tasks[id].status === "active"; }).map(function (id) {
-      return JH.taskLabel(state, id);
-    });
-    var logs = (state.log || []).slice(-4).map(function (line) { return "<p>" + esc(line) + "</p>"; }).join("");
+    var threads = JH.threadEntries ? JH.threadEntries(state) : [];
+    var threadHtml = threads.length
+      ? threads.map(function (th) {
+        return "<div class=\"thread\" data-thread=\"" + esc(th.id) + "\"><div class=\"n\">" + esc(th.name) + "</div><div class=\"t\">" + esc(th.wait) + "</div></div>";
+      }).join("")
+      : "<p class=\"hint\">没有。路上的人各过各的，你也可以只是路过。</p>";
+    var sectLine = JH.sectErrandLine ? JH.sectErrandLine(state) : "";
+    var notes = JH.notesHere ? JH.notesHere(state) : [];
+    var logs = notes.map(function (n) { return "<p>" + esc(n.text) + "</p>"; }).join("");
     $("screen-world").innerHTML =
       "<div class=\"scene\"><p>" + esc(JH.placeDesc(state)) + "</p>" +
       "<div class=\"rec-line\">推荐境界 · " + esc(p.rec || "入门") + " · " + esc(JH.TIME_NAMES[state.time]) + "</div>" +
-      (tasks.length ? "<div class=\"taskline\">事务 · " + esc(tasks.join("  ·  ")) + "</div>" : "") +
+      "<div class=\"section-label\" id=\"threads-label\">你卷进了谁的事</div>" + threadHtml +
+      (sectLine ? "<p class=\"hint\" id=\"sect-errand\">门里的事 · " + esc(sectLine) + "</p>" : "") +
       "</div>" +
       "<div class=\"section-label\">可 去</div><div class=\"exits\">" + exits + "</div>" +
       "<div class=\"section-label\">附 近</div><div class=\"list\">" + rows + "</div>" +
@@ -872,12 +880,13 @@ var JH = globalThis.JH || (globalThis.JH = {});
         else if (act === "brew") res = JH.brew(state);
         else if (act.indexOf("accept") === 0) res = JH.acceptTask(state, taskActId(act, npc));
         else if (act.indexOf("turnin") === 0) res = JH.turnIn(state, taskActId(act, npc));
+        else if (JH.personAct) res = JH.personAct(state, id, act);
         hideModal();
         if (res) toast(res.text);
         commit(act === "buy" ? "inventory" : "presence");
         renderAll();
         if (res && res.ok !== false) {
-          var moment = (act === "rest" || act === "meal") ? "rest" : (act.indexOf("turnin") === 0 || act.indexOf("accept") === 0) ? "errand" : "";
+          var moment = (act === "rest" || act === "meal") ? "rest" : (act.indexOf("turnin") === 0) ? "errand" : "";
           if (moment) maybeLife(moment);
         }
       }
@@ -1329,7 +1338,24 @@ var JH = globalThis.JH || (globalThis.JH = {});
       }
       var npc = e.target.closest("[data-npc]");
       if (npc) {
-        if (!maybeLife("talk")) showNpc(npc.dataset.npc);
+        if (!maybeLife("talk")) {
+          if (JH.noteSeen) JH.noteSeen(state, npc.dataset.npc);
+          showNpc(npc.dataset.npc);
+        }
+        return;
+      }
+      var ail = e.target.closest("[data-ail]");
+      if (ail) {
+        var ailText = JH.AILMENT_TEXT && JH.AILMENT_TEXT[ail.dataset.ail];
+        if (ailText) {
+          showSheet({
+            kicker: "身上",
+            title: ail.dataset.ail,
+            paragraphs: [ailText],
+            buttons: [{ id: "ok", label: "知道了", primary: true }],
+            onAct: function () { hideModal(); }
+          });
+        }
         return;
       }
       if (e.target.closest("[data-joinlist]") || e.target.id === "btn-joinlist") { renderJoinList(); return; }

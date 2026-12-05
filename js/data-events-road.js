@@ -58,7 +58,7 @@ JH.EVENTS = JH.EVENTS || [];
     text: ["一张折好的纸被风贴在你脚边。", "封面没有名字，只有一句：请交到青石镇茶棚。", "你不认识写信的人，也不知道里面写了什么。"],
     choices: [
       { id: "carry", label: "原样送去茶棚", outcomes: [
-        O(100, ["茶棚掌柜看了一眼，把信压在茶壶下。", "他没解释，只多给了你一碗热茶，声望也跟着暖了一点。"], { rep: 2, mp: 8, mood: 4 })
+        O(100, ["茶棚掌柜看了一眼，把信压在茶壶下。", "他没解释，只说这封没头，先替你记着。"], { rep: 2, mp: 8, mood: 4, flag: { k: "letter-carried", v: 1 } })
       ]},
       { id: "open", label: "拆开看", outcomes: [
         O(100, ["信里是一笔没头的账，和一小片能换钱的银屑。", "你把银屑兑成铜钱。送信这件事，就算你自己毁了。"], { copper: 18, rep: -1 })
@@ -97,15 +97,15 @@ JH.EVENTS = JH.EVENTS || [];
 
   L({
     id: "l-knock", when: ["rest"], weight: 3, cooldown: 6,
-    title: "有人敲了三下门",
-    text: ["你刚躺下，门被敲了三下，不重，也不像店小二。", "外面的人说自己走错了房，想讨一口水。", "开门，还是把门闩上。"],
+    title: "清晨有人敲门",
+    text: ["你已经睡到清晨，正要起身，门被敲了三下。", "外面的人说自己走错了房，想讨一口水。天已经亮了。", "开门，还是把门闩上。"],
     choices: [
       { id: "open", label: "开一条缝", outcomes: [
-        O(45, ["是个赶夜路的女人，只喝了水，留下两文谢你。"], { copper: 2, rep: 1 }),
-        O(55, ["缝一开，一只手就来摸你枕边的钱袋。", "你把门撞上，肩上先挨了一下。"], { hp: -10, copper: -6 })
+        O(45, ["是个赶路的女人，只喝了水，留下两文谢你。你记住了她的脸。"], { copper: 2, rep: 1, flag: { k: "met-nightwoman", v: 1 } }),
+        O(55, ["缝一开，一只手就来摸你枕边的钱袋。", "你把门撞上。天亮了，人跑得很快，你还是记住了那只手。"], { hp: -10, copper: -6, flag: { k: "met-nightwoman", v: 1 } })
       ]},
       { id: "bar", label: "闩死，不理", outcomes: [
-        O(100, ["敲门声又响了两下，然后走了。", "你这一觉睡得很浅，可钱还在。"], { mood: -2, mp: 4 })
+        O(100, ["敲门声又响了两下，然后走了。", "清晨的院子里只剩你自己。"], { mood: -2, mp: 4 })
       ]}
     ]
   });
@@ -169,7 +169,7 @@ JH.EVENTS = JH.EVENTS || [];
   });
 
   L({
-    id: "l-extra", when: ["errand"], weight: 3, cooldown: 5,
+    id: "l-extra", when: ["errand"], needTurnin: true, weight: 3, cooldown: 5,
     title: "交差时多塞了一把钱",
     text: ["事情了了，对方数铜钱的时候多推过来一小把。", "他说这是辛苦，不必写在账上。", "收，还是把多的推回去。"],
     choices: [
@@ -232,10 +232,10 @@ JH.EVENTS = JH.EVENTS || [];
     text: ["林边坐着个采药的，筐里的草还带着露水。", "他认得出金创能用的那种，开价不高。", "买一株，还是自己进林子找。"],
     choices: [
       { id: "buy", label: "买他一株", outcomes: [
-        O(100, ["你付了铜钱，筐里挑出一株还鲜的。"], { copper: -4, items: [{ id: "cao", n: 1 }] })
+        O(100, ["你付了铜钱，筐里挑出一株还鲜的。他记住了你的脸。"], { copper: -4, items: [{ id: "cao", n: 1 }], flag: { k: "met-herbseller", v: 1 } })
       ]},
       { id: "pick", label: "自己去找", check: { stat: "int", dc: 11 },
-        success: { text: ["你在坡后找到两株。采药的看了看，没说你抢他的买卖。"], effects: { items: [{ id: "cao", n: 1 }], prof: { qing: 1 } } },
+        success: { text: ["你在坡后找到两株。采药的看了看，没说你抢他的买卖。他记住了你。"], effects: { items: [{ id: "cao", n: 1 }], prof: { qing: 1 }, flag: { k: "met-herbseller", v: 1 } } },
         fail: { text: ["你找错了叶子，手背被刺了一下，什么也没带回来。"], effects: { hp: -6 } }
       }
     ]
@@ -369,6 +369,76 @@ JH.EVENTS = JH.EVENTS || [];
       },
       { id: "ignore", label: "不去碰绳子", outcomes: [
         O(100, ["你迈过那截绳子，只接{foe}的招。", "没有借外物，这一下你自己心里有数。"], { potential: 2 })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-letter-again", once: true, needFlag: "letter-carried", when: ["town", "talk"], weight: 4, cooldown: 2,
+    title: "那封没头的信还在",
+    text: ["茶棚掌柜又看见你，从茶壶下抽出那封没头的信。", "纸还是那一张，没有新的名字。", "你若已经卷进了谁的事，这封信也许只是旁证。"],
+    choices: [
+      { id: "keep", label: "让他继续压着", outcomes: [
+        O(100, ["掌柜把信推回去。「不是你的主线。谁的事，谁自己认。」"], { rep: 1 })
+      ]},
+      { id: "ask", label: "问他像谁的", outcomes: [
+        O(100, ["他想了想：「边关的，或是一个走散的贵介。你认识谁，就自己对。」"], { potential: 2 })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-herb-again", once: true, needFlag: "met-herbseller", when: ["travel"], placeTags: ["forest", "wild"], weight: 4, cooldown: 2,
+    title: "卖草药的人还在",
+    text: ["林边还是那个采药的，筐里的露水干了。", "他认出你，没有重新开价。", "上次的买卖还算数，他只是还在这条路上。"],
+    choices: [
+      { id: "nod", label: "打个招呼", outcomes: [
+        O(100, ["他点头，让出半步。「还是那筐草。你不用再当我是陌生人。」"], { mood: 2 })
+      ]},
+      { id: "pass", label: "路过不停", outcomes: [
+        O(100, ["你没有停。他也不追。这条路上的人，记性比你想的长。"], { prof: { qing: 1 } })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-woman-again", once: true, needFlag: "met-nightwoman", when: ["town"], weight: 4, cooldown: 2,
+    title: "清晨见过的那个人",
+    text: ["镇上的早晨，你看见那个敲过门讨水的人。", "她认出你，只点了点头，没有再伸手。", "上次是客栈的门，这次是街上。同一个人。"],
+    choices: [
+      { id: "nod", label: "点头过去", outcomes: [
+        O(100, ["你们都没有再说话。这件事就停在一个点头上。"], { rep: 1 })
+      ]},
+      { id: "ask", label: "问她还走不走", outcomes: [
+        O(100, ["她说还要赶路。不是来找你的，也不是来报恩的。"], { potential: 1 })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-hs-way", thread: "helianshuo", minBeat: 1, maxBeat: 1, when: ["travel"], placeTags: ["road", "slope"], weight: 5, cooldown: 4,
+    title: "有人说起废垒",
+    text: ["北坡上有个脚夫歇担子，听见你问路。", "他说废垒不在官道这一头。北渡过去，荒原往东，旗杆还在。", "你身上若有赫连朔的话，就是往那边送。"],
+    choices: [
+      { id: "thanks", label: "记下这条路", outcomes: [
+        O(100, ["你记下了：北坡，北渡，荒原东。伤兵在旗杆下。"], { potential: 1 })
+      ]},
+      { id: "later", label: "以后再说", outcomes: [
+        O(100, ["你没有立刻走。话还在身上，路也还在。"], {})
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-jx-jade", thread: "jiangxian", minBeat: 1, maxBeat: 1, when: ["travel"], placeTags: ["road"], weight: 5, cooldown: 4,
+    title: "坡下那伙人",
+    text: ["官道坡下有人横着刀，腰里别着一块温玉，不像他们的东西。", "江小闲说的就是这块。打跑一个，玉就能还。", "你也可以绕开。这不是你的出身。"],
+    choices: [
+      { id: "look", label: "看清他们", outcomes: [
+        O(100, ["人就在官道上，不必再找别的山。玉在他们腰里。"], { potential: 1 })
+      ]},
+      { id: "pass", label: "先绕开", outcomes: [
+        O(100, ["你绕开了。江小闲还在镇上等，你也可以不再管。"], {})
       ]}
     ]
   });
