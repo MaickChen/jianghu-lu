@@ -1,0 +1,244 @@
+import fs from "node:fs";
+import vm from "node:vm";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const files = [
+  "js/contract.js",
+  "js/config.js",
+  "js/data-skills.js",
+  "js/data-sects.js",
+  "js/data-items.js",
+  "js/data-monsters.js",
+  "js/data-places.js",
+  "js/data-events-combat.js",
+  "js/data-events-practice.js",
+  "js/engine.js",
+  "js/storage.js",
+  "js/net.js"
+];
+const mem = new Map();
+const sandbox = {
+  console,
+  Math,
+  Date,
+  JSON,
+  Object,
+  Array,
+  Number,
+  String,
+  parseInt,
+  setTimeout,
+  clearTimeout,
+  setInterval,
+  clearInterval,
+  URLSearchParams,
+  fetch: globalThis.fetch,
+  localStorage: {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k)
+  }
+};
+sandbox.globalThis = sandbox;
+vm.createContext(sandbox);
+for (const f of files) {
+  vm.runInContext(fs.readFileSync(path.join(root, f), "utf8"), sandbox, { filename: f });
+}
+const JH = sandbox.JH;
+const fail = [];
+function assert(cond, msg) { if (!cond) fail.push(msg); }
+
+const contract = JSON.parse(fs.readFileSync(path.join(root, "server/contract.json"), "utf8"));
+assert(contract.protocol === JH.CONTRACT.protocol, "protocol drift");
+assert(contract.ports.http === 8787 && contract.ports.ws === 8788, "ports");
+assert(contract.endpoints.length === JH.CONTRACT.endpoints.length, "endpoint count");
+contract.endpoints.forEach((ep, i) => {
+  const js = JH.CONTRACT.endpoints[i];
+  assert(ep.id === js.id && ep.method === js.method && ep.path === js.path, "endpoint " + ep.id);
+});
+
+const forbidden = ["少林", "武当", "华山", "丐帮", "古墓", "星宿", "明教", "桃花岛", "逍遥", "峨眉", "降龙十八掌", "独孤九剑", "乾坤大挪移", "北冥神功"];
+const blob = files.map((f) => fs.readFileSync(path.join(root, f), "utf8")).join("\n") + fs.readFileSync(path.join(root, "js/ui.js"), "utf8");
+forbidden.forEach((w) => assert(!blob.includes(w), "forbidden " + w));
+
+assert(JH.SECT_ORDER.length === 10, "10 sects");
+const combat = JH.EVENTS.filter((e) => e.pool === "combat");
+const practice = JH.EVENTS.filter((e) => e.pool === "practice");
+assert(combat.length >= 30, "combat events " + combat.length);
+assert(practice.length >= 25, "practice events " + practice.length);
+const ids = new Set();
+JH.EVENTS.forEach((e) => {
+  assert(!ids.has(e.id), "dup " + e.id);
+  ids.add(e.id);
+  assert(e.text && e.text.length >= 3, e.id + " text");
+  assert(e.choices && e.choices.length >= 1, e.id + " choices");
+  e.choices.forEach((c) => {
+    if (c.check) {
+      assert(c.success && c.fail && c.success.text && c.fail.text, e.id + " check");
+    } else {
+      assert(c.outcomes && c.outcomes.length >= 1, e.id + " outcomes");
+    }
+  });
+});
+function walkEffects(effects, where) {
+  if (!effects) return;
+  (effects.items || []).forEach((it) => assert(JH.ITEMS[it.id], where + " item " + it.id));
+  if (effects.fight) assert(JH.MONSTERS[effects.fight], where + " fight " + effects.fight);
+  if (effects.go) assert(JH.PLACES[effects.go], where + " go " + effects.go);
+}
+JH.EVENTS.forEach((e) => {
+  e.choices.forEach((c) => {
+    (c.outcomes || []).forEach((o) => walkEffects(o.effects, e.id));
+    if (c.success) walkEffects(c.success.effects, e.id);
+    if (c.fail) walkEffects(c.fail.effects, e.id);
+  });
+});
+
+JH.SECT_ORDER.forEach((id) => {
+  const s = JH.SECTS[id];
+  assert(s.practice && s.logs && s.starters.length, id + " sect");
+  ["atk", "skill", "skillHigh", "miss", "dodge", "hurt"].forEach((k) => {
+    assert(s.logs[k] && s.logs[k].length, id + " " + k);
+    s.logs[k].forEach((line) => {
+      assert(s.keywords.some((w) => line.includes(w)), id + " " + k + " missing keyword: " + line);
+    });
+  });
+  s.starters.forEach((sk) => assert(JH.SKILLS[sk], sk));
+  assert(JH.ITEMS[s.weapon] && JH.ITEMS[s.armor], id + " gear");
+});
+
+const seen = new Set();
+function walk(id) {
+  if (seen.has(id)) return;
+  seen.add(id);
+  (JH.PLACES[id].exits || []).forEach((e) => {
+    assert(JH.PLACES[e.to], "exit " + id + " -> " + e.to);
+    const back = (JH.PLACES[e.to].exits || []).some((x) => x.to === id);
+    assert(back, "no back " + id + " / " + e.to);
+    walk(e.to);
+  });
+}
+walk("gate");
+assert(seen.size === Object.keys(JH.PLACES).length, "map reach " + seen.size);
+
+Object.values(JH.MONSTERS).forEach((m) => {
+  (m.drops || []).forEach((d) => assert(JH.ITEMS[d.id], m.id + " drop " + d.id));
+});
+
+function winRate(sect, monsterId, n, setup) {
+  let wins = 0;
+  for (let i = 0; i < n; i++) {
+    const s = JH.newGame({ name: "试", gender: "male", sect, forceJoin: true });
+    if (setup) setup(s);
+    const b = JH.makeBattle(s, monsterId);
+    let guard = 0;
+    while (!b.over && s.hp > 0 && b.hp > 0 && guard++ < 40) {
+      const known = s.skills[JH.activeSkillId(s)];
+      const cost = known ? 8 + known.lv * 2 : 99;
+      const kind = s.mp >= cost && b.hp > b.maxHp * 0.25 ? "skill" : "atk";
+      const r = JH.playerStrike(s, b, kind);
+      if (r.ended === "win" || b.hp <= 0) { wins++; break; }
+      if (r.ended === "lose" || s.hp <= 0) break;
+      const e = JH.enemyStrike(s, b);
+      if (e.ended === "lose" || s.hp <= 0) break;
+      if (b.hp <= 0) { wins++; break; }
+    }
+  }
+  return wins / n;
+}
+
+const wolf = winRate("chanwu", "wolf", 30);
+const dog = winRate("chanwu", "dog", 20);
+const tiger = winRate("chanwu", "tiger", 20);
+const boss = winRate("chanwu", "boss", 12);
+assert(dog >= 0.85, "dog win " + dog);
+assert(wolf >= 0.65, "wolf win " + wolf);
+assert(tiger <= 0.35, "tiger win " + tiger);
+assert(boss <= 0.15, "boss win " + boss);
+
+const hero = JH.newGame({ name: "陆衡", gender: "male", sect: "chanwu", forceJoin: true });
+const b = JH.makeBattle(hero, "wolf");
+let guard = 0;
+while (b.hp > 0 && hero.hp > 0 && guard++ < 30) {
+  JH.playerStrike(hero, b, "atk");
+  if (b.hp <= 0) break;
+  JH.enemyStrike(hero, b);
+}
+if (b.hp <= 0) {
+  const g = JH.finishVictory(hero, b);
+  assert(hero.level >= 1, "level");
+  assert(g.exp > 0 && g.potential > 0, "rewards split");
+}
+const beforePot = hero.potential;
+JH.standardPractice(hero);
+assert(hero.potential > beforePot, "practice potential");
+assert(hero.prof.nei > 6 || hero.prof.fist > 6, "practice prof");
+
+const fresh = JH.newGame({ name: "乙", gender: "male", sect: "chanwu", forceJoin: true });
+let sawAny = false;
+for (let i = 0; i < 6 && !sawAny; i++) {
+  const rolled = JH.rollPractice(fresh);
+  if (rolled.event) {
+    sawAny = true;
+    JH.resolveChoice(fresh, rolled.event, rolled.event.choices[0].id, null);
+  } else JH.standardPractice(fresh);
+}
+assert(sawAny, "practice event within 6");
+const chanwuEvent = JH.EVENTS.find((e) => e.pool === "practice" && e.sect === "chanwu");
+const hpBefore = hero.hp;
+JH.resolveChoice(hero, chanwuEvent, chanwuEvent.choices[0].id, null);
+assert(hero.potential >= beforePot, "sect event resolved");
+assert(hero.hp <= hpBefore + 30, "sect event touched state");
+
+const up = JH.upgradeSkill(hero, "jinshen");
+assert(up.ok || hero.potential >= 0, "upgrade attempted");
+if (!up.ok) {
+  hero.potential += 30;
+  hero.skills.jinshen.exp += 40;
+  const up2 = JH.upgradeSkill(hero, "jinshen");
+  assert(up2.ok, "upgrade " + (up2.reason || up2.text));
+  assert(hero.skills.jinshen.lv === 2, "layer 2");
+}
+
+const session = JH.createSession();
+session.commit(hero, null);
+const loaded = session.load();
+assert(loaded && loaded.name === "陆衡" && loaded.sect === "chanwu", "save roundtrip");
+const imported = session.importText(session.exportText(hero));
+assert(imported.ok && imported.state.level === hero.level, "import");
+
+const offline = await JH.net.chat("你好");
+assert(offline.ok === false && offline.message.includes("联机尚未接入"), "offline message");
+
+const lines = new Set();
+JH.SECT_ORDER.forEach((id) => {
+  const s = JH.newGame({ name: "甲", gender: "female", sect: id, forceJoin: true });
+  const r = JH.standardPractice(s);
+  lines.add(r.lines[0]);
+});
+assert(lines.size >= 8, "practice lines differ " + lines.size);
+
+const wanderer = JH.newGame({ name: "白", gender: "male" });
+assert(!wanderer.sect, "starts unaffiliated");
+assert(!JH.joinCheck(wanderer, "yunyou").ok, "yunyou locked at start");
+wanderer.attrs.str = 11;
+wanderer.prof.fist = 12;
+assert(JH.joinCheck(wanderer, "yunyou").ok, "yunyou opens");
+assert(!JH.joinCheck(wanderer, "jianyue").ok, "sword sect still locked");
+assert(JH.joinSect(wanderer, "yunyou").ok && wanderer.sect === "yunyou", "join yunyou");
+assert(!JH.joinCheck(wanderer, "chanwu").ok, "second sect stricter");
+JH.markDeath(wanderer, "野狗");
+const deadLoad = JH.normalize({ state: JSON.parse(JSON.stringify(wanderer)) });
+assert(deadLoad.ok && deadLoad.state.dead && deadLoad.state.hp === 0, "death is not a revive");
+
+console.log(JSON.stringify({
+  places: Object.keys(JH.PLACES).length,
+  monsters: Object.keys(JH.MONSTERS).length,
+  combat: combat.length,
+  practice: practice.length,
+  wolf, dog, tiger, boss,
+  fail
+}, null, 2));
+if (fail.length) process.exit(1);

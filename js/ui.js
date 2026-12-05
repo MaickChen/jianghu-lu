@@ -1,0 +1,1217 @@
+var JH = globalThis.JH || (globalThis.JH = {});
+
+(function () {
+  var state = null;
+  var session = null;
+  var tab = "world";
+  var battle = null;
+  var previewStage = null;
+  var autoTimer = 0;
+  var toastTimer = 0;
+  var syncWarned = false;
+  var modalState = null;
+  var draft = { mode: "local", name: "", gender: "male", sect: "", step: "mode", mpNote: "", look: "yunyou" };
+  var deathConfirm = false;
+
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function fill(s, foe) {
+    var sect = state ? JH.SECTS[state.sect] : null;
+    return String(s || "")
+      .replaceAll("{name}", state ? state.name : "")
+      .replaceAll("{foe}", foe || "对手")
+      .replaceAll("{master}", sect ? sect.master : "师父")
+      .replaceAll("{sect}", sect ? sect.name : "");
+  }
+
+  function toast(msg) {
+    var el = $("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2400);
+  }
+
+  function commit(reason, extra) {
+    if (!session || !state) return;
+    var pending = session.commit(state, reason, extra);
+    if (pending && pending.then) {
+      pending.then(function (res) {
+        if (!res || res.ok) return;
+        if (state.mode === "online" && !syncWarned) {
+          syncWarned = true;
+          toast(res.message || "同步失败，进度已留在本机。");
+        }
+      });
+    }
+  }
+
+  function setBar(fillEl, numEl, cur, max) {
+    var pct = max ? Math.max(0, Math.min(100, (cur / max) * 100)) : 0;
+    fillEl.style.width = pct + "%";
+    fillEl.classList.toggle("low", cur / max < 0.3 && cur > 0);
+    if (numEl) numEl.textContent = cur + "/" + max;
+  }
+
+  function ailments() {
+    var tags = [];
+    if (state.status.injury) tags.push("伤势");
+    if (state.status.poison) tags.push("中毒");
+    if (state.status.cold) tags.push("寒气");
+    if (state.status.deviation) tags.push("走火");
+    if (state.status.demon) tags.push("心魔");
+    if (state.status.precept) tags.push("破戒");
+    $("ailments").innerHTML = tags.map(function (t) { return "<span class=\"pill\">" + t + "</span>"; }).join("");
+  }
+
+  function renderStatus() {
+    var title = "江湖路";
+    var mark = "江湖";
+    if (state) {
+      if (tab === "world") {
+        title = JH.placeName(state);
+        mark = JH.TIME_NAMES[state.time] || "";
+      } else if (tab === "char") {
+        title = state.name;
+        mark = JH.REALMS[state.realm].name;
+      } else if (tab === "bag") {
+        title = "行囊";
+        mark = state.copper + "文";
+      } else {
+        title = state.sect && JH.SECTS[state.sect] ? JH.SECTS[state.sect].name : "散人";
+        mark = "门派";
+      }
+      setBar($("hp-bar"), $("hp-num"), state.hp, JH.maxHp(state));
+      setBar($("mp-bar"), $("mp-num"), state.mp, JH.maxMp(state));
+      ailments();
+    }
+    $("place-name").textContent = title;
+    $("mark").textContent = mark;
+  }
+
+  function renderWorld() {
+    var p = JH.PLACES[state.place];
+    var exitList = typeof p.exits === "function" ? p.exits(state) : (p.exits || []);
+    var exits = exitList.map(function (e) {
+      return "<button class=\"exit\" type=\"button\" data-go=\"" + e.to + "\"><span class=\"dir\">" + esc(e.dir) + "</span><span class=\"to\">" + esc(e.label) + "</span></button>";
+    }).join("");
+    var rows = JH.nearbyOf(state).map(function (n) {
+      var tagClass = n.kind === "enemy" ? "tag" : "tag mute";
+      if (n.tag === "凶险" || n.tag === "头目" || n.tag === "夜行") tagClass = "tag";
+      var attrs = n.kind === "enemy"
+        ? "data-fight=\"" + n.monster + "\""
+        : n.kind === "explore" ? "data-explore=\"1\""
+        : n.kind === "gate" ? "data-gate=\"" + n.id + "\""
+        : n.kind === "trial" ? "data-trial=\"" + n.id + "\""
+        : n.kind === "join" ? "data-join=\"" + n.id + "\""
+        : n.kind === "joinlist" ? "data-joinlist=\"1\""
+        : "data-npc=\"" + n.id + "\"";
+      return "<button class=\"row\" type=\"button\" " + attrs + "><span class=\"name\">" + esc(n.name) + "</span><span class=\"" + tagClass + "\">" + esc(n.tag) + "</span></button>";
+    }).join("");
+    var tasks = Object.keys(state.tasks).filter(function (id) { return state.tasks[id].status === "active"; }).map(function (id) {
+      return JH.TASKS[id].name + " " + state.tasks[id].progress + "/" + JH.TASKS[id].need;
+    });
+    var logs = (state.log || []).slice(-4).map(function (line) { return "<p>" + esc(line) + "</p>"; }).join("");
+    $("screen-world").innerHTML =
+      "<div class=\"scene\"><p>" + esc(JH.placeDesc(state)) + "</p>" +
+      "<div class=\"rec-line\">推荐境界 · " + esc(p.rec || "入门") + " · " + esc(JH.TIME_NAMES[state.time]) + "</div>" +
+      (tasks.length ? "<div class=\"taskline\">事务 · " + esc(tasks.join("  ·  ")) + "</div>" : "") +
+      "</div>" +
+      "<div class=\"section-label\">可 去</div><div class=\"exits\">" + exits + "</div>" +
+      "<div class=\"section-label\">附 近</div><div class=\"list\">" + rows + "</div>" +
+      (logs ? "<div class=\"section-label\">近 况</div><div class=\"log-mini\">" + logs + "</div>" : "");
+  }
+
+  function renderChar() {
+    var stageId = previewStage || JH.stageOf(state.realm);
+    var st = JH.STAGES[stageId - 1];
+    var realm = JH.REALMS[state.realm];
+    var previewing = stageId !== JH.stageOf(state.realm);
+    var need = JH.expNeed(state.level);
+    var pct = Math.min(100, (state.exp / need) * 100);
+    var cards = JH.STAGES.map(function (s) {
+      var on = s.id === stageId ? " on" : "";
+      return "<button class=\"stage-card" + on + "\" type=\"button\" data-preview=\"" + s.id + "\"><img src=\"" + s.img + "\" alt=\"" + esc(s.name) + "\"><span>" + esc(s.name) + "</span></button>";
+    }).join("");
+    var attrs = [
+      ["力量", state.attrs.str], ["身法", state.attrs.agi], ["根骨", state.attrs.con], ["悟性", state.attrs.int], ["心性", state.attrs.will]
+    ].map(function (a) { return "<div class=\"attr\"><span class=\"k\">" + a[0] + "</span><span class=\"v\">" + a[1] + "</span></div>"; }).join("");
+    var skills = Object.keys(state.skills).map(function (id) {
+      return JH.SKILLS[id].name + " " + JH.layerName(state.skills[id].lv);
+    }).join(" · ");
+    var slots = [["武器", "weapon"], ["防具", "armor"], ["饰品", "accessory"]].map(function (pair) {
+      var id = state.equip[pair[1]];
+      var name = id && JH.ITEMS[id] ? JH.ITEMS[id].name : "未佩戴";
+      return "<button class=\"slot\" type=\"button\" data-slot=\"" + pair[1] + "\"><span class=\"k\">" + pair[0] + "</span><span class=\"" + (id ? "" : "empty") + "\">" + esc(name) + "</span></button>";
+    }).join("");
+    $("screen-char").innerHTML =
+      "<div class=\"portrait-panel\"><div class=\"portrait-frame\">" +
+      "<img src=\"" + st.img + "\" alt=\"" + esc(state.name) + "\">" +
+      "<span class=\"portrait-badge\">" + esc(st.name) + "</span>" +
+      "<span class=\"preview-tag" + (previewing ? " show" : "") + "\">预览</span></div>" +
+      "<div class=\"who\"><h2>" + esc(state.name) + "</h2><p>" + esc(state.sect && JH.SECTS[state.sect] ? JH.SECTS[state.sect].name : "散人") + " · " + esc(realm.name) + " · " + state.level + " 级</p>" +
+      "<button class=\"linkish\" type=\"button\" id=\"btn-mp\">同入江湖</button></div>" +
+      "<div class=\"xp\"><div class=\"bar-meta\"><span>经验</span><span>" + state.exp + "/" + need + "</span></div><div class=\"bar-track\"><div class=\"bar-fill xp\" style=\"width:" + pct + "%\"></div></div></div>" +
+      "<div class=\"stage-switch\">" + cards + "</div></div>" +
+      "<div class=\"attrs\">" + attrs + "</div>" +
+      "<div class=\"nums\"><span>攻击 " + JH.attackPower(state) + "</span><span>防御 " + JH.defensePower(state) + "</span></div>" +
+      "<div class=\"vitals\"><span>潜能 " + state.potential + "</span><span>铜钱 " + state.copper + "</span></div>" +
+      "<div class=\"mini-skills\">拳脚 " + state.prof.fist + " · 兵器 " + state.prof.weapon + " · 轻功 " + state.prof.qing + " · 内功 " + state.prof.nei + "</div>" +
+      "<div class=\"mini-skills\">" + esc(skills) + "</div>" +
+      "<div class=\"section-label\">装 备</div><div class=\"slots\">" + slots + "</div>" +
+      "<div class=\"save-box\"><p>进度会自动保存在本机</p>" +
+      "<div class=\"btn-row\"><button class=\"btn btn-ghost\" type=\"button\" id=\"btn-export\">导出存档</button><button class=\"btn btn-ghost\" type=\"button\" id=\"btn-import\">导入存档</button></div>" +
+      "<button class=\"linkish\" type=\"button\" id=\"btn-reset\">另起炉灶</button>" +
+      "<div class=\"fineprint\">江湖路 · 单人可离线</div></div>";
+  }
+
+  function renderBag() {
+    var rows = state.bag.map(function (it) {
+      var meta = JH.ITEMS[it.id];
+      if (!meta || it.qty <= 0) return "";
+      var equipped = state.equip.weapon === it.id || state.equip.armor === it.id || state.equip.accessory === it.id;
+      var qty = it.qty > 1 ? " ×" + it.qty : "";
+      var q = meta.quality ? "<span class=\"tag gold\">" + esc(meta.quality) + "</span>" : "";
+      var tag = equipped ? "<span class=\"tag ok\">已装备</span>" : q;
+      return "<button class=\"row\" type=\"button\" data-item=\"" + it.id + "\"><span><span class=\"name\">" + esc(meta.name) + qty + "</span><div class=\"sub\">" + esc(meta.desc) + "</div></span>" + tag + "</button>";
+    }).join("");
+    $("screen-bag").innerHTML = "<div class=\"nums\"><span>铜钱 " + state.copper + " 文</span><span>" + state.bag.length + " 种</span></div><div class=\"list\" style=\"margin-top:10px\">" + (rows || "<p class=\"hint\">行囊空空。</p>") + "</div>";
+  }
+
+  function renderSect() {
+    if (!state.sect || !JH.SECTS[state.sect]) {
+      $("screen-sect").innerHTML =
+        "<div class=\"who\" style=\"text-align:left\"><h2>散人</h2><p>尚未拜师。拳脚、兵器、轻功、内功都可以在这里空练。</p></div>" +
+        "<div class=\"nums\"><span>拳脚 " + state.prof.fist + "</span><span>兵器 " + state.prof.weapon + "</span><span>轻功 " + state.prof.qing + "</span><span>内功 " + state.prof.nei + "</span></div>" +
+        "<div class=\"btn-row\"><button class=\"btn btn-ink\" type=\"button\" id=\"btn-train\">演练</button></div>" +
+        "<p class=\"hint\">空练长的是基本功和潜能，不传门派绝学。</p>" +
+        "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-joinlist\">查看拜师门槛</button></div>" +
+        "<p class=\"hint\">镇北山道上可以一扇门一扇门地去看。不够格，就只是被回绝。</p>";
+      return;
+    }
+    var sect = JH.SECTS[state.sect];
+    var info = JH.advanceInfo(state);
+    var skills = Object.keys(state.skills).map(function (id) {
+      var meta = JH.SKILLS[id];
+      var known = state.skills[id];
+      var up = JH.canUpgrade(state, id);
+      var active = JH.activeSkillId(state) === id ? " · 战技" : "";
+      var btn = known.lv >= 10 ? "" : "<button class=\"btn btn-ghost\" type=\"button\" data-up=\"" + id + "\"" + (up.ok ? "" : "") + ">提升</button>";
+      var set = meta.role === "internal" && !sect.breath ? "" : "<button class=\"btn\" type=\"button\" data-active=\"" + id + "\">运此功</button>";
+      if (meta.role === "internal" && sect.internal === id) set = "<button class=\"btn\" type=\"button\" data-active=\"" + id + "\">以劲应敌</button>";
+      return "<div class=\"skill\"><div><div class=\"n\">" + esc(meta.name) + active + "</div><div class=\"exp\">" + JH.layerName(known.lv) + " · 熟练 " + known.exp + " · " + esc(up.reason) + "</div></div><div class=\"btn-row\" style=\"margin:0;flex:none\">" + set + btn + "</div></div>";
+    }).join("");
+    var learnable = Object.keys(JH.SKILLS).filter(function (id) {
+      var meta = JH.SKILLS[id];
+      return meta.sect === state.sect && !state.skills[id] && meta.learn;
+    }).map(function (id) {
+      var gate = JH.canLearn(state, id);
+      return "<div class=\"skill\"><div><div class=\"n\">" + esc(JH.SKILLS[id].name) + "</div><div class=\"exp\">" + esc(gate.reason) + "</div></div>" +
+        "<button class=\"btn btn-ink\" type=\"button\" data-learn=\"" + id + "\"" + (gate.ok ? "" : " disabled") + ">请教</button></div>";
+    }).join("");
+    var pages = JH.itemQty(state, "page");
+    var path = "";
+    if (state.sect === "jianyue") {
+      path = "<p class=\"hint\">" + (state.swordPath === "jian" ? "你走的是剑途，险，也更快。" : state.swordPath === "qi" ? "你走的是气途，只温养剑心。" : "剑途与气途都还没定。修炼时若遇见分岔，要自己选。") + "</p>";
+    }
+    if (state.sect === "jinding") {
+      path = "<p class=\"hint\">" + (state.gender === "female" ? "女弟子例行功课，出剑须存一念慈悲。" : "你以俗家身份住庵，破戒时声望跌得更重。") + (state.status.precept ? " 此刻戒律已破。" : "") + "</p>";
+    }
+    var advDisabled = info.ok ? "" : " disabled";
+    var advHint = info.ok ? "可以进到" + info.next + "。" : (info.missing || []).join(" · ");
+    $("screen-sect").innerHTML =
+      "<div class=\"who\" style=\"text-align:left\"><h2>" + esc(sect.name) + "</h2><p>师父 " + esc(sect.master) + " · " + esc(sect.riskNote) + "</p></div>" +
+      "<div class=\"nums\"><span>声望 " + state.rep + "</span><span>贡献 " + state.contrib + "</span><span>潜能 " + state.potential + "</span></div>" +
+      "<div class=\"btn-row\"><button class=\"btn btn-ink\" type=\"button\" id=\"btn-train\">" + esc(sect.practice) + "</button></div>" +
+      "<p class=\"hint\">" + esc(sect.practiceHint) + "</p>" +
+      "<p class=\"prose\" style=\"margin-top:8px\">" + esc(sect.intro) + "</p>" + path +
+      "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-advance\"" + advDisabled + ">进阶" + (info.next ? " · " + esc(info.next) : "") + "</button></div>" +
+      (info.shortcut ? "<div class=\"btn-row\"><button class=\"btn btn-cinnabar\" type=\"button\" id=\"btn-shortcut\">以邪物跳阶</button></div><p class=\"hint\">用邪血晶可少两级门槛，但会种下心魔。</p>" : "") +
+      "<p class=\"hint\">" + esc(advHint) + "</p>" +
+      (pages >= 3 ? "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-pages\">拼合残页（" + pages + "）</button></div>" : (pages ? "<p class=\"hint\">九玄残页 " + pages + "/3</p>" : "")) +
+      "<div class=\"section-label\">本 门 武 功</div>" + skills +
+      (learnable ? "<div class=\"section-label\">可 以 请 教</div>" + learnable : "") +
+      "<div class=\"btn-row\"><button class=\"btn btn-ghost\" type=\"button\" id=\"btn-mp-sect\">同入江湖</button></div>";
+  }
+
+  function renderAll() {
+    if (!state) return;
+    renderStatus();
+    renderWorld();
+    renderChar();
+    renderBag();
+    renderSect();
+  }
+
+  function showTab(name) {
+    tab = name;
+    ["world", "char", "bag", "sect"].forEach(function (id) {
+      $("screen-" + id).classList.toggle("active", id === name);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (el) {
+      el.classList.toggle("on", el.dataset.tab === name);
+    });
+    $("main").scrollTop = 0;
+    renderStatus();
+  }
+
+  function hideModal() {
+    $("modal").classList.remove("show");
+    $("modal").dataset.lock = "";
+    modalState = null;
+  }
+
+  function showSheet(opts) {
+    modalState = opts;
+    var sheet = $("sheet");
+    var paras = (opts.paragraphs || []).map(function (p) { return "<p>" + esc(p) + "</p>"; }).join("");
+    var buttons = (opts.buttons || []).map(function (b, i) {
+      var cls = b.primary || i === 0 ? "btn btn-ink" : "btn btn-ghost";
+      return "<button class=\"" + cls + "\" type=\"button\" data-act=\"" + esc(b.id) + "\">" + esc(b.label) + "</button>";
+    }).join("");
+    sheet.innerHTML = (opts.kicker ? "<div class=\"kicker\">" + esc(opts.kicker) + "</div>" : "") +
+      (opts.title ? "<h3>" + esc(opts.title) + "</h3>" : "") + paras +
+      "<div class=\"sheet-actions\">" + buttons + "</div>";
+    $("modal").classList.add("show");
+    $("modal").dataset.lock = opts.lock ? "1" : "";
+  }
+
+  function openEvent(ev, opts) {
+    opts = opts || {};
+    var foe = opts.foe || "对手";
+    function texts(list) { return (list || []).map(function (line) { return fill(line, foe); }); }
+    function ask() {
+      showSheet({
+        lock: true,
+        kicker: "情景",
+        title: ev.title,
+        paragraphs: texts(ev.text),
+        buttons: ev.choices.map(function (c, i) { return { id: "choice:" + c.id, label: c.label, primary: i === 0 }; }),
+        onAct: function (id) {
+          if (id.indexOf("choice:") !== 0) return;
+          var choiceId = id.slice(7);
+          var result = JH.resolveChoice(state, ev, choiceId, opts.battle || battle);
+          if (result.texts[0]) JH.pushLog(state, fill(result.texts[0], foe));
+          commit("event", { eventId: ev.id, choiceId: choiceId, place: state.place });
+          showSheet({
+            lock: true,
+            kicker: "结果",
+            title: ev.title,
+            paragraphs: texts(result.texts).concat(result.extra || []),
+            buttons: [{ id: "continue", label: "继续", primary: true }],
+            onAct: function () {
+              hideModal();
+              if (opts.onDone) opts.onDone(result);
+            }
+          });
+        }
+      });
+    }
+    ask();
+  }
+
+  function appendLog(text, cls) {
+    var p = document.createElement("p");
+    if (cls) p.className = cls;
+    p.textContent = text;
+    $("log").appendChild(p);
+    $("log").scrollTop = $("log").scrollHeight;
+  }
+
+  function renderBattleBars() {
+    if (!battle) return;
+    setBar($("b-hp-bar"), $("b-hp-num"), state.hp, JH.maxHp(state));
+    setBar($("b-mp-bar"), $("b-mp-num"), state.mp, JH.maxMp(state));
+    setBar($("e-hp-bar"), $("e-hp-num"), Math.max(0, battle.hp), battle.maxHp);
+    renderStatus();
+  }
+
+  function renderBattleActions() {
+    var box = $("battle-actions");
+    if (!battle) { box.innerHTML = ""; return; }
+    if (battle.over) {
+      var label = battle.nextFight ? "还有敌手" : "返回江湖";
+      box.innerHTML = "<button class=\"btn btn-ink\" type=\"button\" id=\"btn-leave\">" + label + "</button>";
+      return;
+    }
+    var sid = JH.activeSkillId(state);
+    var meta = sid ? JH.SKILLS[sid] : null;
+    var known = sid ? state.skills[sid] : null;
+    var cost = known ? 8 + known.lv * 2 : 99;
+    var noSkill = !known || state.mp < cost;
+    var noItem = !JH.bestCombatItem(state);
+    box.innerHTML =
+      "<button class=\"auto-btn" + (battle.auto ? " on" : "") + "\" type=\"button\" id=\"btn-auto\">" + (battle.auto ? "取消自动" : "自动") + "</button>" +
+      "<div class=\"skill-now\">当前 · " + esc(meta ? meta.name : "寻常攻势") + (noSkill ? " · 内力不足" : " · 耗内力 " + cost) + "</div>" +
+      "<div class=\"btn-row\"><button class=\"btn btn-ink\" type=\"button\" id=\"btn-atk\">攻击</button>" +
+      "<button class=\"btn btn-cinnabar\" type=\"button\" id=\"btn-skill\"" + (noSkill ? " disabled" : "") + ">运功</button></div>" +
+      "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-item\"" + (noItem ? " disabled" : "") + ">用药</button>" +
+      "<button class=\"btn btn-ghost\" type=\"button\" id=\"btn-flee\">逃跑</button></div>";
+  }
+
+  function stopAuto() {
+    clearInterval(autoTimer);
+    autoTimer = 0;
+    if (battle) battle.auto = false;
+  }
+
+  function closeBattle() {
+    stopAuto();
+    var next = battle && battle.nextFight;
+    battle = null;
+    $("battle").classList.remove("show");
+    $("battle").setAttribute("aria-hidden", "true");
+    if (next) { startFight(next, { noEvent: true }); return; }
+    renderAll();
+  }
+
+  function onLose() {
+    stopAuto();
+    var killer = battle && battle.name ? battle.name : "强敌";
+    if (battle) battle.over = "lose";
+    JH.markDeath(state, killer);
+    commit("combat-resolve", { monsterId: battle ? battle.monsterId : "", result: "lose", exp: 0, drops: [], combatId: JH.net.combatId || "" });
+    showDeath(false);
+  }
+
+  function grantWin() {
+    var g = JH.finishVictory(state, battle);
+    battle.over = "win";
+    g.lines.forEach(function (line, i) { appendLog(line, i === 0 ? "sys" : "loot"); });
+    renderBattleBars();
+    renderBattleActions();
+    commit("combat-resolve", { monsterId: battle.monsterId, result: "win", exp: g.exp, drops: g.drops, combatId: JH.net.combatId || "" });
+  }
+
+  function onWin() {
+    stopAuto();
+    if (battle.afterEvent) {
+      var ev = battle.afterEvent;
+      battle.afterEvent = null;
+      openEvent(ev, {
+        foe: battle.name,
+        battle: battle,
+        onDone: function (result) {
+          if (result.defeated) { onLose(); return; }
+          if (result.revived) {
+            battle.over = null;
+            appendLog(battle.name + "又站了起来。");
+            renderBattleBars();
+            renderBattleActions();
+            return;
+          }
+          if (result.followFight) battle.nextFight = result.followFight;
+          if (result.go) showTab("world");
+          grantWin();
+        }
+      });
+      return;
+    }
+    grantWin();
+  }
+
+  function afterPlayer(r) {
+    r.lines.forEach(function (line) { appendLog(line); });
+    renderBattleBars();
+    if (r.ended === "win" || battle.hp <= 0) { onWin(); return; }
+    if (r.ended === "lose" || state.hp <= 0) { onLose(); return; }
+    battle.busy = true;
+    setTimeout(function () {
+      if (!battle || battle.over) return;
+      var er = JH.enemyStrike(state, battle);
+      er.lines.forEach(function (line) { appendLog(line); });
+      renderBattleBars();
+      if (er.ended === "lose" || state.hp <= 0) { onLose(); return; }
+      if (battle.hp <= 0) { onWin(); return; }
+      battle.turn += 1;
+      battle.busy = false;
+      if (battle.midEvent && battle.turn >= 2) {
+        var ev = battle.midEvent;
+        battle.midEvent = null;
+        var was = battle.auto;
+        stopAuto();
+        openEvent(ev, {
+          foe: battle.name,
+          battle: battle,
+          onDone: function (result) {
+            if (!battle) return;
+            if (result.defeated || state.hp <= 0) { onLose(); return; }
+            if (result.cancelFight) {
+              battle.over = "yield";
+              appendLog("这一架没有打完。");
+              renderBattleActions();
+              commit("combat-resolve", { monsterId: battle.monsterId, result: "flee", exp: 0, drops: [] });
+              return;
+            }
+            if (result.followFight) battle.nextFight = result.followFight;
+            if (battle.hp <= 0) { onWin(); return; }
+            renderBattleBars();
+            renderBattleActions();
+            if (was) toggleAuto(true);
+          }
+        });
+        return;
+      }
+      renderBattleActions();
+      if (battle.auto) scheduleAuto();
+    }, 420);
+  }
+
+  function act(kind) {
+    if (!battle || battle.over || battle.busy) return;
+    if (kind === "skill") {
+      var known = state.skills[JH.activeSkillId(state)];
+      var cost = known ? 8 + known.lv * 2 : 99;
+      if (state.mp < cost) { toast("内力不足，难以运功。"); return; }
+    }
+    battle.busy = true;
+    var r = JH.playerStrike(state, battle, kind);
+    battle.busy = false;
+    afterPlayer(r);
+  }
+
+  function scheduleAuto() {
+    clearInterval(autoTimer);
+    autoTimer = setInterval(function () {
+      if (!battle || battle.over || battle.busy || !battle.auto) { clearInterval(autoTimer); return; }
+      if ($("modal").classList.contains("show")) return;
+      var hpR = state.hp / JH.maxHp(state);
+      if (hpR < 0.42 && JH.bestCombatItem(state)) act("item");
+      else {
+        var known = state.skills[JH.activeSkillId(state)];
+        var cost = known ? 8 + known.lv * 2 : 99;
+        if (state.mp >= cost && battle.hp > battle.maxHp * 0.28) act("skill");
+        else act("atk");
+      }
+    }, 1200);
+  }
+
+  function toggleAuto(forceOn) {
+    if (!battle || battle.over) return;
+    battle.auto = forceOn === true ? true : !battle.auto;
+    renderBattleActions();
+    clearInterval(autoTimer);
+    if (battle.auto) scheduleAuto();
+  }
+
+  function openBattle(monsterId, extra) {
+    extra = extra || {};
+    battle = JH.makeBattle(state, monsterId);
+    battle.midEvent = extra.mid || null;
+    battle.afterEvent = extra.after || null;
+    battle.auto = false;
+    battle.busy = false;
+    var stage = JH.stageOf(state.realm);
+    $("battle-me").src = JH.STAGES[stage - 1].img;
+    $("battle-me-name").textContent = state.name;
+    $("battle-foe-name").textContent = battle.name;
+    if (battle.wolf) $("foe-art").innerHTML = "<img alt=\"" + esc(battle.name) + "\" src=\"img/wolf.jpg\">";
+    else $("foe-art").innerHTML = "<div class=\"glyph\">" + esc(battle.glyph || "敌") + "</div>";
+    $("log").innerHTML = "";
+    $("battle").classList.add("show");
+    $("battle").setAttribute("aria-hidden", "false");
+    appendLog(battle.intro);
+    renderBattleBars();
+    renderBattleActions();
+    commit("combat-start", { monsterId: monsterId, place: state.place, level: state.level });
+  }
+
+  function startFight(monsterId, opts) {
+    opts = opts || {};
+    previewStage = null;
+    var monster = JH.MONSTERS[monsterId];
+    if (!monster) return;
+    var plan = opts.noEvent ? { event: null, phase: null } : JH.planCombatEvent(state, monster);
+    if (plan.event && plan.phase === "before") {
+      openEvent(plan.event, {
+        foe: monster.name,
+        onDone: function (result) {
+          if (result.defeated || state.hp <= 0) {
+            JH.markDeath(state, monster.name);
+            commit("combat-resolve", { monsterId: monsterId, result: "lose", exp: 0, drops: [] });
+            showDeath(false);
+            return;
+          }
+          if (result.cancelFight && !result.followFight) {
+            renderAll();
+            return;
+          }
+          if (result.go) showTab("world");
+          openBattle(result.followFight || monsterId, { noEvent: true });
+        }
+      });
+      return;
+    }
+    openBattle(monsterId, {
+      mid: plan.phase === "mid" ? plan.event : null,
+      after: plan.phase === "after" ? plan.event : null
+    });
+  }
+
+  function doPractice() {
+    var rolled = JH.rollPractice(state);
+    if (rolled.event) {
+      openEvent(rolled.event, {
+        foe: "自己",
+        onDone: function (result) {
+          state.potential += 4;
+          if (!state.sect) {
+            state.prof.fist += 3;
+            state.prof.weapon += 2;
+            state.prof.qing += 1;
+            state.prof.nei += 1;
+          }
+          var sid = JH.activeSkillId(state);
+          if (sid && state.skills[sid]) state.skills[sid].exp += 6;
+          var sectNow = state.sect && JH.SECTS[state.sect];
+          var iid = sectNow ? (sectNow.breath || sectNow.internal) : null;
+          if (iid && state.skills[iid] && iid !== sid) state.skills[iid].exp += 4;
+          if (result.defeated || state.hp <= 0) {
+            JH.markDeath(state, "走火");
+            commit("practice", { sect: state.sect || "", place: state.place, potentialGain: 0 });
+            showDeath(false);
+            return;
+          }
+          if (result.followFight) startFight(result.followFight, { noEvent: true });
+          if (result.go) showTab("world");
+          commit("practice", { sect: state.sect, place: state.place, potentialGain: 0 });
+          renderAll();
+        }
+      });
+      return;
+    }
+    var r = JH.standardPractice(state);
+    commit("practice", { sect: state.sect, place: state.place, potentialGain: r.potential });
+    renderAll();
+    if (r.bad) {
+      showSheet({
+        kicker: "修炼",
+        title: JH.SECTS[state.sect].practice,
+        paragraphs: r.lines,
+        buttons: [{ id: "ok", label: "知道了", primary: true }],
+        onAct: function () { hideModal(); }
+      });
+    } else toast(r.lines[0]);
+  }
+
+  function showItem(id) {
+    var meta = JH.ITEMS[id];
+    var equipped = state.equip.weapon === id || state.equip.armor === id || state.equip.accessory === id;
+    var buttons = [];
+    if (meta.kind === "use") buttons.push({ id: "use", label: "使用", primary: true });
+    if (meta.kind === "manual") buttons.push({ id: "use", label: "研读", primary: true });
+    if (meta.slot) buttons.push({ id: "equip", label: equipped ? "卸下" : "装备", primary: !buttons.length });
+    buttons.push({ id: "drop", label: "丢弃" });
+    buttons.push({ id: "close", label: "取消" });
+    showSheet({
+      title: meta.name,
+      paragraphs: [meta.desc],
+      buttons: buttons,
+      onAct: function (act) {
+        if (act === "close") { hideModal(); return; }
+        var res = null;
+        if (act === "use") res = JH.useItem(state, id);
+        if (act === "equip") res = JH.equipItem(state, id);
+        if (act === "drop") res = JH.discardItem(state, id);
+        hideModal();
+        if (res) toast(res.text);
+        commit("inventory", { reason: act });
+        renderAll();
+      }
+    });
+  }
+
+  function showShop(shopId) {
+    var shop = JH.SHOPS[shopId];
+    var buttons = shop.goods.map(function (g) {
+      return { id: "buy:" + g.id, label: JH.ITEMS[g.id].name + " · " + g.price + "文" };
+    });
+    buttons.push({ id: "close", label: "离开", primary: false });
+    showSheet({
+      kicker: shop.name,
+      title: "铜钱 " + state.copper + " 文",
+      paragraphs: ["要什么，说一声。"],
+      buttons: buttons,
+      onAct: function (act) {
+        if (act === "close") { hideModal(); return; }
+        if (act.indexOf("buy:") === 0) {
+          var res = JH.buy(state, shopId, act.slice(4));
+          toast(res.text);
+          commit("inventory", { reason: "buy" });
+          hideModal();
+          renderAll();
+        }
+      }
+    });
+  }
+
+  function showNpc(id) {
+    var view = JH.npcView(state, id);
+    var buttons = (view.actions || []).map(function (a, i) { return { id: a.id, label: a.label, primary: i === 0 }; });
+    buttons.push({ id: "close", label: "告辞" });
+    showSheet({
+      title: view.title,
+      paragraphs: [view.text],
+      buttons: buttons,
+      onAct: function (act) {
+        if (act === "close") { hideModal(); return; }
+        var npc = JH.NPCS[id];
+        if (act === "shop") { showShop(npc.shop); return; }
+        var res = null;
+        if (act === "heal" && npc.role === "shop") res = JH.clinic(state);
+        else if (act === "heal") res = JH.masterHeal(state);
+        else if (act === "rest") res = JH.rest(state);
+        else if (act === "accept") res = JH.acceptTask(state, npc.task || "lessons");
+        else if (act === "turnin") res = JH.turnIn(state, npc.task || "lessons");
+        hideModal();
+        if (res) toast(res.text);
+        commit(act === "buy" ? "inventory" : "presence");
+        renderAll();
+      }
+    });
+  }
+
+  function mpStatusText() {
+    var cfg = JH.loadNetConfig();
+    if (!cfg.httpBase && !cfg.wsBase) return JH.OFFLINE_MESSAGE;
+    if (JH.net.lastStatus && JH.net.lastStatus.message) return JH.net.lastStatus.message;
+    return "已填写服务器地址，还没有试连。";
+  }
+
+  function showMp() {
+    var cfg = JH.loadNetConfig();
+    showSheet({
+      lock: true,
+      kicker: "同入江湖",
+      title: "多人预留",
+      paragraphs: [mpStatusText(), "协议第 " + JH.CONTRACT.protocol + " 版。HTTP 默认端口 " + JH.CONTRACT.ports.http + "，WebSocket 默认端口 " + JH.CONTRACT.ports.ws + "。没有服务器时，仍走单人。"],
+      buttons: [
+        { id: "try", label: "保存并试连", primary: true },
+        { id: "chat", label: "送出传讯" },
+        { id: "mail", label: "留一封信" },
+        { id: "match", label: "寻人同修" },
+        { id: "local", label: "继续单人" }
+      ],
+      onAct: function (act) { mpAct(act); }
+    });
+    var sheet = $("sheet");
+    var box = document.createElement("div");
+    box.innerHTML =
+      "<div class=\"field\"><label>HTTP 接口</label><input id=\"mp-http\" placeholder=\"" + esc(JH.devHttpDefault()) + "\"></div>" +
+      "<div class=\"field\"><label>WebSocket</label><input id=\"mp-ws\" placeholder=\"" + esc(JH.devWsDefault()) + "\"></div>" +
+      "<div class=\"field\"><label>传讯或信件</label><input id=\"mp-text\" placeholder=\"写给同道的一句话\" maxlength=\"200\"></div>";
+    var actions = sheet.querySelector(".sheet-actions");
+    sheet.insertBefore(box, actions);
+    $("mp-http").value = cfg.httpBase || "";
+    $("mp-ws").value = cfg.wsBase || "";
+  }
+
+  function readMpFields() {
+    var http = ($("mp-http") && $("mp-http").value || "").trim();
+    var ws = ($("mp-ws") && $("mp-ws").value || "").trim();
+    var text = ($("mp-text") && $("mp-text").value || "").trim();
+    return { http: http, ws: ws, text: text };
+  }
+
+  function bootMp(act) {
+    var http = ($("mp-http") && $("mp-http").value || "").trim();
+    var ws = ($("mp-ws") && $("mp-ws").value || "").trim();
+    var text = ($("mp-text") && $("mp-text").value || "").trim();
+    function show(msg) {
+      draft.mpNote = msg;
+      renderBoot();
+      if ($("mp-http")) $("mp-http").value = http;
+      if ($("mp-ws")) $("mp-ws").value = ws;
+      if ($("mp-text")) $("mp-text").value = text;
+    }
+    if (!http && !ws) { show(JH.OFFLINE_MESSAGE); return; }
+    if (http && !/^https?:\/\//i.test(http)) { show("HTTP 地址要以 http:// 或 https:// 开头。"); return; }
+    if (ws && !/^wss?:\/\//i.test(ws)) { show("WebSocket 地址要以 ws:// 或 wss:// 开头。"); return; }
+    JH.saveNetConfig({ httpBase: http, wsBase: ws });
+    if (act === "chat" || act === "match") {
+      var job = act === "match" ? JH.net.matchmake("spar") : JH.net.chat(text || "有人在江湖路上。", "gate");
+      job.then(function (res) { show(res.message || JH.OFFLINE_MESSAGE); });
+      return;
+    }
+    show("正在试连…");
+    JH.net.tryConnect({ name: draft.name, sect: draft.sect, gender: draft.gender }).then(function (res) {
+      draft.mode = res.ok ? "online" : "local";
+      show(res.message || JH.OFFLINE_MESSAGE);
+    });
+  }
+
+  function mpAct(act) {
+    if (act === "local") {
+      if (state) state.mode = "local";
+      draft.mode = "local";
+      JH.net.disconnect();
+      hideModal();
+      if (state) { commit(); renderAll(); }
+      toast("继续单人。进度在这台设备上。");
+      return;
+    }
+    var fields = readMpFields();
+    if (act === "try") {
+      if (!fields.http && !fields.ws) {
+        showMp();
+        var note = $("sheet").querySelector("p");
+        if (note) note.textContent = JH.OFFLINE_MESSAGE;
+        return;
+      }
+      if (fields.http && !/^https?:\/\//i.test(fields.http)) { toast("HTTP 地址要以 http:// 或 https:// 开头。"); return; }
+      if (fields.ws && !/^wss?:\/\//i.test(fields.ws)) { toast("WebSocket 地址要以 ws:// 或 wss:// 开头。"); return; }
+      JH.saveNetConfig({ httpBase: fields.http, wsBase: fields.ws });
+      toast("正在试连…");
+      JH.net.tryConnect(state || { name: draft.name, sect: draft.sect, gender: draft.gender }).then(function (res) {
+        if (state && res.ok) state.mode = "online";
+        draft.mode = res.ok ? "online" : "local";
+        syncWarned = false;
+        showMp();
+        var ps = $("sheet").querySelectorAll("p");
+        if (ps[0]) ps[0].textContent = res.message || JH.OFFLINE_MESSAGE;
+        if (res.ok && state) commit("presence");
+      });
+      return;
+    }
+    if (!JH.isNetConfigured() && !fields.http) {
+      showMp();
+      var p0 = $("sheet").querySelector("p");
+      if (p0) p0.textContent = JH.OFFLINE_MESSAGE;
+      return;
+    }
+    if (fields.http || fields.ws) JH.saveNetConfig({ httpBase: fields.http, wsBase: fields.ws });
+    var talk = fields.text || "有人在江湖路上。";
+    var job = act === "mail" ? JH.net.mail("sect", talk) : act === "match" ? JH.net.matchmake("spar") : JH.net.chat(talk, state ? state.place : "gate");
+    job.then(function (res) {
+      showMp();
+      var ps = $("sheet").querySelectorAll("p");
+      if (ps[0]) ps[0].textContent = res.message || JH.OFFLINE_MESSAGE;
+    });
+  }
+
+  function randomName() {
+    var sur = "陆沈江顾叶周林白苏陈谢赵韩".split("");
+    var given = draft.gender === "female"
+      ? ["晚晴", "疏影", "照雪", "清婉", "听澜", "微雨", "宁秋", "疏桐"]
+      : ["衡", "青崖", "晚舟", "无咎", "行止", "寒川", "明川", "疏狂"];
+    draft.name = sur[Math.floor(Math.random() * sur.length)] + given[Math.floor(Math.random() * given.length)];
+  }
+
+  function renderBoot() {
+    var boot = $("boot");
+    boot.classList.remove("hidden");
+    if (draft.step === "mode") {
+      boot.innerHTML =
+        "<h1>江湖路</h1><p class=\"boot-lead\">一个人走，或把位子留给以后的同道。进度存在这台设备上。</p>" +
+        "<div class=\"boot-scroll\">" +
+        "<button class=\"btn btn-ink mode-card\" type=\"button\" data-mode=\"local\">独行江湖<span class=\"sub\">单人。打怪、修炼、存档，都不需要服务器。</span></button>" +
+        "<button class=\"btn mode-card\" type=\"button\" data-mode=\"online\">同入江湖<span class=\"sub\">多人接口已预留。没接上服务器时，会明白告诉你。</span></button>" +
+        "</div><p class=\"fineprint\">协议第 " + JH.CONTRACT.protocol + " 版 · HTTP " + JH.CONTRACT.ports.http + " · WebSocket " + JH.CONTRACT.ports.ws + "</p>";
+      return;
+    }
+    if (draft.step === "mp") {
+      var cfg = JH.loadNetConfig();
+      boot.innerHTML =
+        "<h1>同入江湖</h1><p class=\"boot-lead\" id=\"mp-lead\"></p>" +
+        "<div class=\"boot-scroll\">" +
+        "<div class=\"field\"><label>HTTP 接口</label><input id=\"mp-http\" placeholder=\"" + esc(JH.devHttpDefault()) + "\"></div>" +
+        "<div class=\"field\"><label>WebSocket</label><input id=\"mp-ws\" placeholder=\"" + esc(JH.devWsDefault()) + "\"></div>" +
+        "<div class=\"field\"><label>传讯</label><input id=\"mp-text\" maxlength=\"200\" placeholder=\"写给同道的一句话\"></div>" +
+        "<div class=\"btn-row\"><button class=\"btn btn-ink\" type=\"button\" id=\"mp-try\">保存并试连</button></div>" +
+        "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"mp-chat\">送出传讯</button><button class=\"btn\" type=\"button\" id=\"mp-match\">寻人同修</button></div>" +
+        "</div><div class=\"boot-foot\"><button class=\"btn btn-ghost\" type=\"button\" id=\"mp-solo\">先去起名，单人游玩</button>" +
+        "<p class=\"fineprint\">协议第 " + JH.CONTRACT.protocol + " 版 · 端口 " + JH.CONTRACT.ports.http + " / " + JH.CONTRACT.ports.ws + "</p></div>";
+      $("mp-lead").textContent = draft.mpNote || JH.OFFLINE_MESSAGE;
+      $("mp-http").value = cfg.httpBase || "";
+      $("mp-ws").value = cfg.wsBase || "";
+      return;
+    }
+    if (draft.step === "name") {
+      boot.innerHTML =
+        "<h1>起名</h1><p class=\"boot-lead\">先起一个名字。门派要自己挣，开局拜不进去。</p>" +
+        "<div class=\"boot-scroll\"><div class=\"field\"><label>姓名</label><input id=\"name-input\" maxlength=\"8\" placeholder=\"比如陆衡\"></div>" +
+        "<div class=\"gender\"><button class=\"btn" + (draft.gender === "male" ? " on" : "") + "\" type=\"button\" data-gender=\"male\">男</button>" +
+        "<button class=\"btn" + (draft.gender === "female" ? " on" : "") + "\" type=\"button\" data-gender=\"female\">女</button></div>" +
+        "<div class=\"btn-row\"><button class=\"btn btn-ghost\" type=\"button\" id=\"btn-random\">随缘</button></div></div>" +
+        "<div class=\"boot-foot\"><button class=\"btn btn-ink\" type=\"button\" id=\"btn-start\">踏入青石镇</button>" +
+        "<p class=\"hint\">你还是白身。粗铁刀和两瓶金创药，先够在镇上走路。</p></div>";
+      $("name-input").value = draft.name;
+    }
+  }
+
+  function renderJoinList() {
+    var look = draft.look && JH.SECTS[draft.look] ? draft.look : "yunyou";
+    draft.look = look;
+    var cards = JH.SECT_ORDER.map(function (id) {
+      var s = JH.SECTS[id];
+      var check = JH.joinCheck(state, id);
+      var req = JH.JOIN[id] || { blurb: "门槛未定。" };
+      var status = check.ok ? "门槛已够，可以拜师。" : check.missing.join("；");
+      return "<button class=\"sect-card" + (look === id ? " on" : "") + "\" type=\"button\" data-join-pick=\"" + id + "\">" +
+        "<div class=\"n\">" + esc(s.name) + "</div><div class=\"t\">" + esc(s.temper) + "</div>" +
+        "<div class=\"t\">" + esc(req.blurb) + (req.trial ? " · 试炼：" + esc(req.trialName) : "") + "</div>" +
+        "<div class=\"t\">" + esc(status) + "</div></button>";
+    }).join("");
+    var check = JH.joinCheck(state, look);
+    var label = check.ok ? ("拜入" + JH.SECTS[look].name) : (check.missing[0] || "尚未够格");
+    $("boot").innerHTML =
+      "<h1>拜师</h1><p class=\"boot-lead\">门槛写在每张帖上。不够的，按钮也不会放你进去。</p>" +
+      "<div class=\"boot-scroll sect-scroll\">" + cards + "</div>" +
+      "<div class=\"boot-foot\"><button class=\"btn btn-ink\" type=\"button\" id=\"btn-join-do\"" + (check.ok ? "" : " disabled") + ">" + esc(label) + "</button>" +
+      "<button class=\"linkish\" type=\"button\" id=\"btn-join-close\">返回</button></div>";
+    $("boot").classList.remove("hidden");
+  }
+
+  function showDeath(confirming) {
+    if (!state || !state.epitaph) return;
+    var ep = state.epitaph;
+    var box = $("death");
+    var body = "<h1>身死</h1><p class=\"boot-lead\">" + esc(ep.name) + " · " + esc(ep.sectName) + "</p>" +
+      "<p class=\"prose\">" + esc(ep.realmName) + " · " + ep.level + " 级</p>" +
+      "<p class=\"prose\">死于" + esc(ep.killer) + "。</p>" +
+      "<p class=\"hint\">这一世的进度不会留下。活着时另外收好的备份，这页上没有入口。</p>";
+    if (!confirming) {
+      body += "<div class=\"boot-foot\"><button class=\"btn btn-cinnabar\" type=\"button\" id=\"btn-rebirth\">重生</button></div>";
+    } else {
+      body += "<p class=\"prose\">确定抹去这一世，从起名重新开始？</p>" +
+        "<div class=\"boot-foot\"><button class=\"btn btn-cinnabar\" type=\"button\" id=\"btn-rebirth-yes\">确定重生</button>" +
+        "<button class=\"btn btn-ghost\" type=\"button\" id=\"btn-rebirth-no\">再看一眼</button></div>";
+    }
+    box.innerHTML = body;
+    box.classList.remove("hidden");
+    $("battle").classList.remove("show");
+    $("boot").classList.add("hidden");
+    hideModal();
+  }
+
+  function rebirth() {
+    if (session) session.clear();
+    stopAuto();
+    battle = null;
+    state = null;
+    deathConfirm = false;
+    $("death").classList.add("hidden");
+    $("battle").classList.remove("show");
+    draft = { mode: "local", name: "", gender: "male", sect: "", step: "name", mpNote: "", look: "yunyou" };
+    renderBoot();
+  }
+
+  function beginGame() {
+    var name = (draft.name || "").trim();
+    if (!name || name.length > 8) { toast("先起一个一到八字的名字。"); draft.step = "name"; renderBoot(); return; }
+    state = JH.newGame({ name: name, gender: draft.gender, sect: draft.sect, mode: draft.mode });
+    if (draft.mode === "online" && JH.isNetConfigured()) {
+      JH.net.tryConnect(state).then(function (res) {
+        if (!res.ok) {
+          state.mode = "local";
+          toast(res.message || JH.OFFLINE_MESSAGE);
+        } else toast(res.message);
+        commit("presence");
+      });
+    }
+    $("boot").classList.add("hidden");
+    showTab("world");
+    renderAll();
+    commit("presence");
+  }
+
+  function exportSave() {
+    var blob = new Blob([session.exportText(state)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "jianghu-lu-save.json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast("存档已导出。");
+  }
+
+  function wire() {
+    document.addEventListener("click", function (e) {
+      var acted = e.target.closest("[data-act]");
+      if (acted && modalState && modalState.onAct) {
+        e.preventDefault();
+        modalState.onAct(acted.dataset.act);
+        return;
+      }
+      if (e.target.id === "modal" && $("modal").dataset.lock !== "1") { hideModal(); return; }
+
+      var mode = e.target.closest("[data-mode]");
+      if (mode && !state) {
+        if (mode.dataset.mode === "online") { draft.step = "mp"; draft.mpNote = JH.OFFLINE_MESSAGE; renderBoot(); return; }
+        draft.mode = "local";
+        draft.step = "name";
+        renderBoot();
+        return;
+      }
+      var gender = e.target.closest("[data-gender]");
+      if (gender && !state) {
+        draft.gender = gender.dataset.gender;
+        var input = $("name-input");
+        if (input) draft.name = input.value;
+        renderBoot();
+        return;
+      }
+      if (e.target.id === "mp-solo") {
+        draft.mode = "local";
+        draft.step = "name";
+        renderBoot();
+        return;
+      }
+      if (e.target.id === "mp-try" || e.target.id === "mp-chat" || e.target.id === "mp-match") {
+        bootMp(e.target.id === "mp-try" ? "try" : e.target.id === "mp-match" ? "match" : "chat");
+        return;
+      }
+      if (e.target.id === "btn-random") { randomName(); renderBoot(); return; }
+      if (e.target.id === "btn-to-sect") {
+        draft.name = $("name-input") ? $("name-input").value : draft.name;
+        if (!(draft.name || "").trim()) { toast("先起一个名字。"); return; }
+        draft.step = "sect";
+        renderBoot();
+        return;
+      }
+      var sectBtn = e.target.closest("[data-sect]");
+      if (sectBtn && !state) { draft.sect = sectBtn.dataset.sect; renderBoot(); return; }
+      if (e.target.id === "btn-rebirth") { showDeath(true); return; }
+      if (e.target.id === "btn-rebirth-no") { showDeath(false); return; }
+      if (e.target.id === "btn-rebirth-yes") { rebirth(); return; }
+      if (state && state.dead) return;
+
+      if (e.target.id === "btn-start") { beginGame(); return; }
+      if (e.target.id === "btn-join-close") { $("boot").classList.add("hidden"); return; }
+      if (e.target.id === "btn-join-do") {
+        var joined = JH.joinSect(state, draft.look);
+        toast(joined.text);
+        if (joined.ok) {
+          $("boot").classList.add("hidden");
+          commit();
+          showTab("sect");
+          renderAll();
+        } else renderJoinList();
+        return;
+      }
+      var pick = e.target.closest("[data-join-pick]");
+      if (pick && state) { draft.look = pick.dataset.joinPick; renderJoinList(); return; }
+
+      if (!state) return;
+      var tabBtn = e.target.closest(".tab");
+      if (tabBtn && !$("battle").classList.contains("show")) { showTab(tabBtn.dataset.tab); return; }
+
+      var go = e.target.closest("[data-go]");
+      if (go) {
+        var moved = JH.travel(state, go.dataset.go);
+        if (!moved.ok) { toast(moved.text || "走不过去。"); return; }
+        if (moved.warn) toast(moved.warn);
+        commit("presence");
+        renderAll();
+        $("main").scrollTop = 0;
+        return;
+      }
+      var fight = e.target.closest("[data-fight]");
+      if (fight) { startFight(fight.dataset.fight); return; }
+      if (e.target.closest("[data-explore]")) {
+        var ex = JH.explore(state);
+        if (ex.type === "fight") {
+          toast(ex.text);
+          startFight(ex.monsterId);
+        } else {
+          toast(ex.text);
+          commit("inventory");
+          renderAll();
+        }
+        return;
+      }
+      var npc = e.target.closest("[data-npc]");
+      if (npc) { showNpc(npc.dataset.npc); return; }
+      if (e.target.closest("[data-joinlist]") || e.target.id === "btn-joinlist") { renderJoinList(); return; }
+      var gateBtn = e.target.closest("[data-gate]");
+      if (gateBtn) {
+        state.visiting = gateBtn.dataset.gate;
+        var entered = JH.travel(state, "gate");
+        if (entered.warn) toast(entered.warn);
+        commit("presence");
+        renderAll();
+        return;
+      }
+      var trialBtn = e.target.closest("[data-trial]");
+      if (trialBtn) {
+        state.pendingTrial = trialBtn.dataset.trial;
+        var trialId = JH.JOIN[state.pendingTrial].trial;
+        startFight(trialId, { noEvent: true });
+        return;
+      }
+      var joinBtn = e.target.closest("[data-join]");
+      if (joinBtn) {
+        var did = JH.joinSect(state, joinBtn.dataset.join);
+        toast(did.text);
+        if (did.ok) { commit(); renderAll(); }
+        return;
+      }
+
+      var prev = e.target.closest("[data-preview]");
+      if (prev) {
+        var id = Number(prev.dataset.preview);
+        previewStage = id === JH.stageOf(state.realm) ? null : id;
+        renderChar();
+        return;
+      }
+      var slot = e.target.closest("[data-slot]");
+      if (slot && state.equip[slot.dataset.slot]) {
+        var iid = state.equip[slot.dataset.slot];
+        var res = JH.equipItem(state, iid);
+        toast(res.text);
+        commit("inventory");
+        renderAll();
+        return;
+      }
+      if (e.target.id === "btn-export") { if (!state.dead) exportSave(); return; }
+      if (e.target.id === "btn-import") { $("import-file").click(); return; }
+      if (e.target.id === "btn-mp" || e.target.id === "btn-mp-sect") { showMp(); return; }
+      if (e.target.id === "btn-reset") {
+        showSheet({
+          title: "另起炉灶",
+          paragraphs: ["当前人物会从这台设备上抹掉。导出过的 JSON 还在你自己手里。"],
+          buttons: [{ id: "yes", label: "确定重来", primary: true }, { id: "no", label: "取消" }],
+          onAct: function (a) {
+            hideModal();
+            if (a !== "yes") return;
+            session.clear();
+            JH.net.disconnect();
+            state = null;
+            battle = null;
+            draft = { mode: "local", name: "", gender: "male", sect: "chanwu", step: "mode" };
+            renderBoot();
+          }
+        });
+        return;
+      }
+      var item = e.target.closest("[data-item]");
+      if (item) { showItem(item.dataset.item); return; }
+
+      if (e.target.id === "btn-train") { doPractice(); return; }
+      if (e.target.id === "btn-advance") {
+        var adv = JH.advance(state, false);
+        toast(adv.text);
+        previewStage = null;
+        commit();
+        renderAll();
+        return;
+      }
+      if (e.target.id === "btn-shortcut") {
+        var adv2 = JH.advance(state, true);
+        toast(adv2.text);
+        previewStage = null;
+        commit();
+        renderAll();
+        return;
+      }
+      if (e.target.id === "btn-pages") {
+        var comb = JH.combinePages(state);
+        toast(comb.text);
+        commit("inventory");
+        renderAll();
+        return;
+      }
+      var up = e.target.closest("[data-up]");
+      if (up) {
+        var u = JH.upgradeSkill(state, up.dataset.up);
+        toast(u.text || u.reason);
+        commit();
+        renderAll();
+        return;
+      }
+      var learn = e.target.closest("[data-learn]");
+      if (learn) {
+        var ln = JH.learnSkill(state, learn.dataset.learn);
+        toast(ln.text || ln.reason);
+        commit();
+        renderAll();
+        return;
+      }
+      var active = e.target.closest("[data-active]");
+      if (active) {
+        state.activeSkill = active.dataset.active;
+        toast("应敌时优先运" + JH.SKILLS[state.activeSkill].name + "。");
+        commit();
+        renderAll();
+        return;
+      }
+
+      if (e.target.id === "btn-atk") { act("atk"); return; }
+      if (e.target.id === "btn-skill") { act("skill"); return; }
+      if (e.target.id === "btn-item") { act("item"); return; }
+      if (e.target.id === "btn-flee") {
+        if (!battle || battle.over) return;
+        var fled = JH.tryFlee(state, battle);
+        fled.lines.forEach(function (line) { appendLog(line, fled.ok ? "sys" : ""); });
+        if (fled.ok) {
+          stopAuto();
+          state.pendingTrial = null;
+          battle.over = "flee";
+          renderBattleActions();
+          commit("combat-resolve", { monsterId: battle.monsterId, result: "flee", exp: 0, drops: [] });
+        } else {
+          battle.busy = true;
+          setTimeout(function () {
+            if (!battle || battle.over) return;
+            var er = JH.enemyStrike(state, battle);
+            battle.busy = false;
+            er.lines.forEach(function (line) { appendLog(line); });
+            renderBattleBars();
+            if (er.ended === "lose" || state.hp <= 0) onLose();
+          }, 360);
+        }
+        return;
+      }
+      if (e.target.id === "btn-auto") { toggleAuto(); return; }
+      if (e.target.id === "btn-leave") { closeBattle(); return; }
+    });
+
+    $("import-file").addEventListener("change", function (e) {
+      var file = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var res = session.importText(String(reader.result || ""));
+        if (!res.ok) { toast(res.error || "这份文件不像是本游戏的存档。"); return; }
+        state = res.state;
+        previewStage = null;
+        $("boot").classList.add("hidden");
+        if (battle) { stopAuto(); battle = null; $("battle").classList.remove("show"); }
+        if (state.dead) { showDeath(false); toast("这份存档里的人已经不在了。"); return; }
+        showTab("char");
+        renderAll();
+        toast("存档已导入。");
+      };
+      reader.readAsText(file);
+    });
+
+    var nameBox = document.body;
+    nameBox.addEventListener("input", function (e) {
+      if (e.target.id === "name-input") draft.name = e.target.value;
+    });
+  }
+
+  function init() {
+    session = JH.createSession();
+    try {
+      if (location.search.indexOf("reset=1") >= 0) session.clear();
+    } catch (e) {}
+    state = session.load();
+    wire();
+    if (!state) renderBoot();
+    else if (state.dead) showDeath(false);
+    else {
+      $("boot").classList.add("hidden");
+      showTab("world");
+      renderAll();
+    }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
