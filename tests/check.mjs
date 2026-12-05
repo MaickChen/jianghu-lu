@@ -10,6 +10,7 @@ const files = [
   "js/data-skills.js",
   "js/data-sects.js",
   "js/data-items.js",
+  "js/item-art.js",
   "js/data-monsters.js",
   "js/data-places.js",
   "js/data-events-combat.js",
@@ -282,6 +283,20 @@ for (let i = 0; i < 40 && !(sawBacklash && sawClean); i++) {
   }
 }
 assert(sawBacklash && sawClean, "both scroll outcomes");
+
+const seenIcons = new Set();
+Object.keys(JH.ITEMS).forEach((id) => {
+  const item = JH.ITEMS[id];
+  const icon = JH.itemIcon(id);
+  const line = JH.itemUseLine(item);
+  assert(icon.indexOf("<svg") === 0 && icon.indexOf(id) === -1, "icon " + id);
+  assert(!seenIcons.has(icon), "dup icon " + id);
+  seenIcons.add(icon);
+  assert(line && line.length >= 6 && line.length <= 80, "use line " + id + " " + line.length);
+  if (item.kind === "weapon") assert(line.indexOf("攻击") >= 0 && line.indexOf("七折") >= 0, "weapon line " + id);
+  if (item.kind === "armor") assert(line.indexOf("防御") >= 0, "armor line " + id);
+});
+assert(JH.itemIcon("missing").indexOf("<svg") === 0, "fallback icon");
 
 const lines = new Set();
 JH.SECT_ORDER.forEach((id) => {
