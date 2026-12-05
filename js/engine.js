@@ -366,6 +366,8 @@ JH.advance = function (state, shortcut) {
     JH.removeItem(state, info.req.item, 1);
   }
   state.realm += 1;
+  var passage = (JH.REALM_PASSAGE && JH.REALM_PASSAGE[state.realm]) || "";
+  var sits = "今日还能坐 " + JH.drillsLeft(state) + "/" + JH.drillCap(state) + " 回。";
   if (state.realm === 1 && JH.itemQty(state, "token") < 1) JH.addItem(state, "token", 1);
   if (state.realm === 1) JH.addItem(state, "page", 1);
   state.hp = JH.maxHp(state);
@@ -373,7 +375,7 @@ JH.advance = function (state, shortcut) {
   if (!shortcut && state.sect !== "duzhao" && state.sect !== "liehuo") state.rep += 2;
   var extra = shortcut ? "邪血入体，心魔也跟着种下了。" : "";
   if (state.realm === 1 && !shortcut) extra = "师父将一枚门派信物和一张残页交到你手里。";
-  return { ok: true, text: "你进到了" + JH.REALMS[state.realm].name + "。" + extra };
+  return { ok: true, text: "你进到了" + JH.REALMS[state.realm].name + "。" + extra, passage: passage, sits: sits, realmName: JH.REALMS[state.realm].name };
 };
 
 function tickTaskKill(state, monsterId) {
@@ -555,12 +557,25 @@ JH.clinic = function (state) {
 
 JH.DRILL_CAP = 4;
 
+JH.drillBase = function (state) {
+  var realm = (state && state.realm) | 0;
+  if (realm >= 5) return 10;
+  if (realm < 0) realm = 0;
+  return 4 + realm;
+};
+
+JH.drillCap = function (state) {
+  var perm = Math.min(6, Math.max(0, (state && state.peiyuan) | 0));
+  var today = state && state.yangqi ? 1 : 0;
+  return JH.drillBase(state) + perm + today;
+};
+
 JH.drillsLeft = function (state) {
-  return Math.max(0, JH.DRILL_CAP - ((state && state.drills) | 0));
+  return Math.max(0, JH.drillCap(state) - ((state && state.drills) | 0));
 };
 
 JH.canDrill = function (state) {
-  if (((state && state.drills) | 0) >= JH.DRILL_CAP) {
+  if (((state && state.drills) | 0) >= JH.drillCap(state)) {
     return { ok: false, text: "今日的气已经用完。住店睡一觉，或在路上打赢一场，才能再坐。" };
   }
   var cost = 12;
@@ -568,6 +583,23 @@ JH.canDrill = function (state) {
     return { ok: false, text: "内力不够，运不起这一坐。先歇一歇，或用回气丹。" };
   }
   return { ok: true, cost: cost };
+};
+
+JH.wayLine = function (state) {
+  var sect = state && state.sect;
+  var book = sect && JH.SECT_WAY && JH.SECT_WAY[sect];
+  if (book && book.way) return book.way;
+  var list = JH.WANDER_WAY || ["先站桩，再出拳。"];
+  var i = (((state && state.drills) | 0) + ((state && state.practiceCount) | 0)) % list.length;
+  return list[i];
+};
+
+JH.composeInsight = function (state, choice, backlash) {
+  if (backlash) return "心浮则气逆。这一坐你看见了走火的边。";
+  if (choice && choice.insight) return choice.insight;
+  var way = JH.wayLine(state);
+  if (choice && choice.label) return "你取了「" + choice.label + "」。" + way;
+  return way;
 };
 
 JH.beginDrill = function (state) {
@@ -583,6 +615,7 @@ JH.rest = function (state) {
   state.copper -= 10;
   state.time = 0;
   state.drills = 0;
+  state.yangqi = 0;
   var mh = JH.maxHp(state);
   var mm = JH.maxMp(state);
   state.hp = Math.max(state.hp, Math.round(mh * 0.72));
@@ -600,6 +633,7 @@ JH.meal = function (state) {
   state.copper -= 18;
   state.time = 0;
   state.drills = 0;
+  state.yangqi = 0;
   state.hp = Math.max(state.hp, Math.round(JH.maxHp(state) * 0.92));
   state.mp = Math.max(state.mp, Math.round(JH.maxMp(state) * 0.75));
   if (state.status.injury > 0) state.status.injury -= 1;
@@ -753,11 +787,25 @@ JH.useItem = function (state, id, battle) {
   }
   if (meta.kind === "manual") return JH.readManual(state, id);
   var use = meta.use || {};
-  if (use.heal && state.hp >= JH.maxHp(state) && !use.clear && !use.mp) {
+  if (use.sits && state.yangqi) return { ok: false, text: "养气丹一日只借一坐。今日这粒已经吃过了。" };
+  var takenAt = state.peiyuanAt == null ? -1 : (state.peiyuanAt | 0);
+  if (use.perRealm && takenAt === (state.realm | 0)) {
+    return { ok: false, text: "这一境的培元丹已经吃过了。破一境，才能再吃一粒。" };
+  }
+  if (use.heal && state.hp >= JH.maxHp(state) && !use.clear && !use.mp && !use.sits && !use.perRealm) {
     return { ok: false, text: "气血充盈，不必用药。" };
   }
   JH.removeItem(state, id, 1);
   var bits = [];
+  if (use.sits) {
+    state.yangqi = 1;
+    bits.push(use.flavor || "丹气清而短，今日多出来的那一坐，先存在气里");
+  }
+  if (use.perRealm) {
+    state.peiyuan = Math.min(6, (state.peiyuan | 0) + 1);
+    state.peiyuanAt = state.realm | 0;
+    bits.push(use.flavor || "这丹不借坐，是把一坐长进骨头里。这一境，只能吃一粒");
+  }
   if (use.heal) {
     var h = healAmount(state, use.heal);
     state.hp += h;
@@ -1038,6 +1086,10 @@ JH.applyEffects = function (state, effects, battle) {
     if (r > 0 && state.status.precept > 0) r = Math.ceil(r / 2);
     state.rep += r;
   }
+  if (effects.enyi) {
+    state.enyi = Math.max(0, (state.enyi | 0) + effects.enyi);
+    lines.push(effects.enyi > 0 ? "你记下了一份恩义。" : "有一份恩义散了。");
+  }
   if (effects.contrib) state.contrib += effects.contrib;
   if (effects.mood) state.status.mood = JH.clamp(state.status.mood + effects.mood, 0, 100);
   if (effects.prof) {
@@ -1141,7 +1193,9 @@ JH.resolveChoice = function (state, event, choiceId, battle) {
     defeated: applied.defeated,
     go: applied.go,
     revived: applied.revived,
-    backlash: JH.practiceBacklash(effects)
+    backlash: JH.practiceBacklash(effects),
+    insight: choice.insight || "",
+    choiceLabel: choice.label || ""
   };
 };
 
@@ -1655,6 +1709,12 @@ JH.finishVictory = function (state, battle) {
     gearUid = JH.addItem(state, gearDrop.base, 1, gearDrop);
     lines.push("地上还有一件" + JH.gearName({ id: gearDrop.base, gear: gearDrop }) + "。");
   }
+  var eliteDrop = (battle.tags || []).indexOf("elite") >= 0 || (battle.tags || []).indexOf("boss") >= 0;
+  var takenDrop = state.peiyuanAt == null ? -1 : (state.peiyuanAt | 0);
+  if (JH.ITEMS.peiyuan && eliteDrop && JH.itemQty(state, "peiyuan") < 1 && takenDrop !== (state.realm | 0) && Math.random() < 0.22) {
+    JH.addItem(state, "peiyuan", 1);
+    lines.push("地上还有一粒培元丹。");
+  }
   if (freedDrill) lines.push("这一场把压着的气散开了一点，你又能坐一回。");
   lines = lines.concat(levelLines);
   if (state.pendingTrial && JH.JOIN[state.pendingTrial] && JH.JOIN[state.pendingTrial].trial === battle.monsterId) {
@@ -1693,7 +1753,11 @@ JH.rollSpike = function (state, battle) {
   else if (state.sect === "duzhao") gear = "gloves-poison";
   else if (state.sect === "liehuo") gear = "blade-fire";
   else if (state.sect === "biyu") gear = "xiao-bi";
-  [gear, elite ? "pill" : "page", "liao"].forEach(function (id) {
+  var takenAt = state.peiyuanAt == null ? -1 : (state.peiyuanAt | 0);
+  var canPeiyuan = !!(JH.ITEMS.peiyuan && JH.itemQty(state, "peiyuan") < 1 && takenAt !== (state.realm | 0));
+  var rare = elite ? "pill" : "page";
+  if (canPeiyuan && (elite || Math.random() < 0.34)) rare = "peiyuan";
+  [gear, rare, "liao"].forEach(function (id) {
     if (!JH.ITEMS[id]) return;
     opts.push({ kind: "item", id: id, name: JH.ITEMS[id].name, line: JH.itemUseLine(JH.ITEMS[id]) });
   });
@@ -1878,6 +1942,11 @@ JH.newGame = function (opts) {
     fights: 0,
     kills: {},
     drills: 0,
+    yangqi: 0,
+    peiyuan: 0,
+    peiyuanAt: -1,
+    insight: "",
+    enyi: 0,
     traits: [],
     recentEvents: [],
     lifeSince: 0,
@@ -1944,7 +2013,12 @@ JH.normalize = function (raw) {
   state.flags = state.flags && typeof state.flags === "object" ? state.flags : {};
   state.cooldowns = state.cooldowns && typeof state.cooldowns === "object" ? state.cooldowns : {};
   state.tasks = state.tasks && typeof state.tasks === "object" ? state.tasks : {};
-  state.drills = JH.clamp(state.drills | 0, 0, JH.DRILL_CAP || 4);
+  state.yangqi = state.yangqi ? 1 : 0;
+  state.peiyuan = JH.clamp(state.peiyuan | 0, 0, 6);
+  state.peiyuanAt = state.peiyuanAt == null ? -1 : (state.peiyuanAt | 0);
+  state.insight = typeof state.insight === "string" ? state.insight.slice(0, 120) : "";
+  state.enyi = Math.max(0, state.enyi | 0);
+  state.drills = JH.clamp(state.drills | 0, 0, JH.drillCap ? JH.drillCap(state) : 4);
   state.traits = Array.isArray(state.traits) ? state.traits.filter(function (id) { return JH.TRAITS && JH.TRAITS[id]; }) : [];
   state.recentEvents = Array.isArray(state.recentEvents) ? state.recentEvents.slice(-12) : [];
   state.lifeSince = Math.max(0, state.lifeSince | 0);

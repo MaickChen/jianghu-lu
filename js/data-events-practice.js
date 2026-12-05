@@ -595,4 +595,159 @@ JH.EVENTS = JH.EVENTS || [];
       ]}
     ]
   });
+
+  P({
+    id: "p-stake-way", once: true, weight: 3, cooldown: 2,
+    title: "先把桩站完",
+    text: ["你抬手就要出拳，脚底下却是虚的。", "空地上没有人催你。这一坐可以先站桩，也可以直接把拳打完。", "桩不稳的拳，打完也记不住。"],
+    choices: [
+      { id: "stake", label: "先站桩", insight: "先站桩，再出拳。桩不稳，拳是空的。", outcomes: [
+        O(100, ["你站到小腿发酸，才出了第一拳。", "这一拳不重，可它是从脚上出去的。"], { potential: 6, prof: { fist: 3, nei: 2 } })
+      ]},
+      { id: "punch", label: "直接出拳", insight: "拳出得快，脚还是虚的。下一坐仍该先站桩。", outcomes: [
+        O(100, ["你把一套拳打完了。收势的时候，肩比脚更累。"], { potential: 3, prof: { fist: 2 } })
+      ]}
+    ]
+  });
+
+  P({
+    id: "p-chanwu-bitter", sect: "chanwu", once: true, weight: 4, cooldown: 2,
+    title: "钟还没有敲完",
+    text: ["晨钟只敲了两遍，你的腿已经在抖。", "按院里的规矩，第三遍之前不能起身。", "起身去砸桩，会轻松一点，也把这一坐的苦留下了。"],
+    choices: [
+      { id: "stay", label: "站到第三遍", insight: "苦要自己受完。没有受完，拳没有地方落。", outcomes: [
+        O(100, ["第三遍敲完，你的腿还在抖，气却沉下去了。", "慧空禅师没有说话，只从殿门口走过去。"], { potential: 7, prof: { nei: 3 }, rep: 1 })
+      ]},
+      { id: "rise", label: "提前起身砸桩", insight: "苦没受完就换了招。架子还在，根不稳。", outcomes: [
+        O(100, ["你砸了二十掌。手热，腿仍是虚的。"], { potential: 4, prof: { fist: 3 } })
+      ]}
+    ]
+  });
+
+  P({
+    id: "p-qingwei-still", sect: "qingwei", once: true, weight: 4, cooldown: 2,
+    title: "他先不动",
+    text: ["与你推手的师兄忽然停住，一掌悬在你胸口前，不落下来。", "你若抢，这一掌会借你的劲。", "你若也停住，就要看谁先沉不住气。"],
+    choices: [
+      { id: "wait", label: "也停住", insight: "以静制动。对方不动，你也不抢。", outcomes: [
+        O(100, ["你们对站了十几息。他先撤了手。", "这一下不是你打赢的，是他先动的。"], { potential: 8, prof: { nei: 3 }, rep: 1 })
+      ]},
+      { id: "grab", label: "抢先按出去", insight: "你抢了。来劲借着你的力，又回到你身上。", outcomes: [
+        O(100, ["你按出去的时候，人已经到了圈子外。", "师兄说：劲是你自己送给我的。"], { potential: 3, hp: -6 })
+      ]}
+    ]
+  });
+
+  P({
+    id: "p-jianyue-heart", sect: "jianyue", once: true, weight: 4, cooldown: 2,
+    title: "剑先乱了",
+    text: ["崖边风大，你的剑尖忽然抖了一下。", "这一抖不是手软，是心里先想赢。", "把剑收回来等心定，还是顺着这抖刺出去。"],
+    choices: [
+      { id: "sheathe", label: "先把心定住", insight: "剑可以险，心不能乱。心乱的那一剑，不算数。", outcomes: [
+        O(100, ["你把剑尖垂下，风还在，心慢慢平了。", "再抬起来的时候，剑不抖了。"], { potential: 7, prof: { weapon: 2, nei: 2 } })
+      ]},
+      { id: "thrust", label: "顺着这一抖刺出", insight: "心先乱了，剑跟着飘。险不是这样取的。", outcomes: [
+        O(60, ["这一刺居然正。你自己知道，正是碰巧。"], { potential: 4, prof: { weapon: 2 } }),
+        O(40, ["剑擦过石棱，腕子被震开。"], { potential: 2, hp: -10, injury: 1 })
+      ]}
+    ]
+  });
+
+  P({
+    id: "p-yunyou-debt", sect: "yunyou", once: true, weight: 4, cooldown: 2,
+    title: "石锁边有人求帮",
+    text: ["你正对石锁砸掌，门外有人喊，说他的同伴被压在车下。", "掌可以晚点砸。人不能晚点拉。", "帮完再回来练，今日的功课就少一截。"],
+    choices: [
+      { id: "go", label: "先去拉人", insight: "该帮的人先帮。掌可以后砸，义气不能后补。", outcomes: [
+        O(100, ["你丢下石锁跑出去。人拉出来的时候，你的掌还热着。", "回来再砸，少了十掌，心里是齐的。"], { potential: 5, enyi: 1, rep: 1 })
+      ]},
+      { id: "stay", label: "把这套掌砸完", insight: "掌砸完了。该帮的那一下，没有补上。", outcomes: [
+        O(100, ["你把掌路走完。门外的喊声停了。", "你不知道人怎么样了。"], { potential: 6, prof: { fist: 3 }, rep: -1 })
+      ]}
+    ]
+  });
+
+  P({
+    id: "p-youling-quiet", sect: "youling", once: true, weight: 4, cooldown: 2,
+    title: "寒玉上坐不住",
+    text: ["寒玉榻冷得刺骨，你想开口叫一声，把这股寒顶出去。", "门里不兴这个。话一出口，气就散。", "咬住，还是出声。"],
+    choices: [
+      { id: "bite", label: "不出声", insight: "话少，气才静。静不住，寒就入脉。", outcomes: [
+        O(100, ["你把那一声咽回去。寒还在，气没有散。"], { potential: 8, prof: { nei: 3 } })
+      ]},
+      { id: "call", label: "叫出声", insight: "你出了声。寒没有退，气先散了。", outcomes: [
+        O(100, ["那一声很短。榻上的寒却顺着你的呼吸进来了。"], { potential: 2, cold: 2, hp: -8 })
+      ]}
+    ]
+  });
+
+  P({
+    id: "p-duzhao-price", sect: "duzhao", once: true, weight: 4, cooldown: 2,
+    title: "鼎里多了一味",
+    text: ["小鼎里的药已经够你今日用的。", "万蛊子留下一张纸条：再加一味，进境更快，今晚你会很难受。", "加，还是按原来的停。"],
+    choices: [
+      { id: "stop", label: "按原来的停", insight: "先问这一口毒值不值。不值的，不必拿身体去换。", outcomes: [
+        O(100, ["你把火压小。进境普通，人还是你的。"], { potential: 5, prof: { nei: 2 } })
+      ]},
+      { id: "add", label: "再加一味", insight: "你要了那点好处。反噬是这味药的价。", outcomes: [
+        O(100, ["进境确实快。入夜时，经脉像被细针挑着。"], { potential: 9, prof: { nei: 3 }, poison: 2, rep: -1 })
+      ]}
+    ]
+  });
+
+  P({
+    id: "p-liehuo-plain", sect: "liehuo", once: true, weight: 4, cooldown: 2,
+    title: "有人让你把话说圆",
+    text: ["同门让你在焰无极面前，把昨天抢丹的事说得轻一点。", "说轻了，听着像没事。说实了，你要挨骂。", "火堆就在旁边，照得见你的脸。"],
+    choices: [
+      { id: "plain", label: "照实说", insight: "心里想要的，嘴里照实说。装出来的话，火里待不久。", outcomes: [
+        O(100, ["你说你抢了，因为你想要。焰无极看了你一眼，没有再问。"], { potential: 6, rep: 1 })
+      ]},
+      { id: "smooth", label: "说得轻一点", insight: "你把话说圆了。火还在，你自己知道那句是假的。", outcomes: [
+        O(100, ["听的人点了头。你回到座上，掌心却出了一层汗。"], { potential: 2, mood: -4 })
+      ]}
+    ]
+  });
+
+  P({
+    id: "p-biyu-place", sect: "biyu", once: true, weight: 4, cooldown: 2,
+    title: "阵眼不在你脚下",
+    text: ["沈碧落在地上画了七个点，让你从其中一处出手。", "你站的地方手感最好，可那不是阵眼。", "换到看懂的那一处，还是就地硬打。"],
+    choices: [
+      { id: "move", label: "换到阵眼上", insight: "先看位置，再动手。看不懂的局，不许硬破。", outcomes: [
+        O(100, ["你挪了两步。出手的时候，箫声正好落到那一点上。"], { potential: 8, prof: { nei: 2, qing: 2 } })
+      ]},
+      { id: "force", label: "就地硬打", insight: "位置不对，劲用得再满也是散的。", outcomes: [
+        O(100, ["你打完一套。沈碧落摇头，把那七个点抹掉了。"], { potential: 3 })
+      ]}
+    ]
+  });
+
+  P({
+    id: "p-yunhe-slow", sect: "yunhe", once: true, weight: 4, cooldown: 2,
+    title: "有人催你快点",
+    text: ["谷口有个客商催你带路，说误了时辰要赔钱。", "你的纳息才走到一半。停下来去赶路，心会浮。", "让他等，还是把这一坐丢下。"],
+    choices: [
+      { id: "wait", label: "让他等", insight: "路可以慢。心若被催着走，轻功也是重的。", outcomes: [
+        O(100, ["你把气纳完，才起身。客商骂了两句，还是跟着你走了。"], { potential: 7, prof: { qing: 2, nei: 2 } })
+      ]},
+      { id: "hurry", label: "丢下这一坐", insight: "你被时辰拴住了。步子轻，心是重的。", outcomes: [
+        O(100, ["你把人带到了。回来再坐，气总在中途散。"], { potential: 2, copper: 8, mood: -3 })
+      ]}
+    ]
+  });
+
+  P({
+    id: "p-jinding-mercy", sect: "jinding", once: true, weight: 4, cooldown: 2,
+    title: "灯前有一只伤鸟",
+    text: ["功课做到一半，檐下掉进一只伤鸟，翅膀折了。", "按时刻，你该把这一套剑练完。", "先把鸟安置好，剑可以晚一炷香。真要斩的时候，再不许手软。"],
+    choices: [
+      { id: "bird", label: "先安顿这只鸟", insight: "能不伤的，就不伤。该练的剑，晚一炷香还在。", outcomes: [
+        O(100, ["你把鸟搁到干处，又回来把剑练完。", "静念师太在门口看了一眼，没有说你误了时辰。"], { potential: 6, rep: 2, prof: { weapon: 2 } })
+      ]},
+      { id: "sword", label: "先把剑练完", insight: "剑练完了。檐下那一点，你没有管。", outcomes: [
+        O(100, ["你一式不落地练完。收剑时，檐下已经没有那只鸟。"], { potential: 5, prof: { weapon: 3 }, mood: -2 })
+      ]}
+    ]
+  });
 })();

@@ -38,6 +38,8 @@ JH.ITEMS = {
   "du": { id: "du", name: "解毒丸", kind: "use", desc: "苦得舌头发麻，可解常见毒。", use: { clear: "poison" } },
   "xiang": { id: "xiang", name: "静心香", kind: "use", desc: "燃一缕，可压走火。心性够，有时也能压住心魔。", use: { clear: "deviation", demon: true } },
   "dan": { id: "dan", name: "续命丹", kind: "use", desc: "珍稀丹药，能在重伤时拉回一口气。", use: { heal: 120 } },
+  "yangqi": { id: "yangqi", name: "养气丹", kind: "use", desc: "药铺常备的清丹。借来的一坐，睡过就散。", use: { sits: 1, flavor: "丹气清而短。今日多出来的那一坐，先存在气里" } },
+  "peiyuan": { id: "peiyuan", name: "培元丹", kind: "use", desc: "难得的一粒。吃进骨头里，每一境只能有一次。", use: { perRealm: 1, flavor: "丹很沉。这一坐不是借的，是长进骨头里的" } },
 
   "pelt": { id: "pelt", name: "狼皮", kind: "mat", desc: "尚带余温的兽皮，可留着，也可将来换用。" },
   "bone": { id: "bone", name: "兽骨", kind: "mat", desc: "练外功到深处时，师父要看这个。" },
@@ -65,7 +67,8 @@ JH.SHOPS = {
       { id: "qi", price: 28 },
       { id: "liao", price: 36 },
       { id: "du", price: 24 },
-      { id: "xiang", price: 48 }
+      { id: "xiang", price: 48 },
+      { id: "yangqi", price: 32 }
     ],
     buy: [
       { id: "cao", price: 5 },
