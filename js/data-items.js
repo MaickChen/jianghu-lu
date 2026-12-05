@@ -153,5 +153,21 @@ JH.TASKS = {
     after: "border",
     needSect: true,
     rewards: { copper: 80, exp: 90, contrib: 8, rep: 2, potential: 8 }
+  },
+  jade: {
+    name: "寻玉",
+    desc: "江小闲的养气玉被山贼抢走了。打跑一个，把玉带回去。",
+    need: 1,
+    kind: "kill",
+    ids: ["bandit", "bandit-boss", "green-blade"],
+    rewards: { copper: 16, exp: 28, rep: 1, items: [{ id: "jade", n: 1 }] }
+  },
+  oath: {
+    name: "带一句话",
+    desc: "告诉废垒的伤兵：赫连朔还活着。不必替他站队。",
+    need: 1,
+    kind: "flag",
+    flag: "oath-told",
+    rewards: { copper: 24, exp: 30, rep: 2, potential: 4 }
   }
 };

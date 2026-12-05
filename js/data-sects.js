@@ -265,6 +265,27 @@ JH.STAGES = [
 
 JH.TIME_NAMES = ["清晨", "正午", "黄昏", "深夜"];
 
+JH.SECT_STYLE = {
+  chanwu: { name: "金身", blurb: "挨打时收回一点气血。打兽更有进境。", taken: 0.88, healOnHurt: 4, beastExp: 1.25 },
+  yunyou: { name: "猛掌", blurb: "运功更重，也震自己。打人多得铜钱。", skill: 1.3, skillHp: 5, humanCopper: 1.5 },
+  jianyue: { name: "险锋", blurb: "对方气血不满时，剑伤更深。自己也更脆。", wounded: 0.35, taken: 1.12 },
+  qingwei: { name: "卸劲", blurb: "来劲更轻，内息会倒回一点。", taken: 0.84, mpOnHit: 3 },
+  youling: { name: "冷剑", blurb: "身法更高。身上有寒气时，挨打更疼。", dodge: 0.05, coldHurt: true },
+  duzhao: { name: "蚀", blurb: "运功容易让对方中毒。", poisonOnSkill: 0.5 },
+  liehuo: { name: "炽", blurb: "运功带着灼伤，打得更狠。", skill: 1.18, burn: 4 },
+  biyu: { name: "阵", blurb: "你看穿一截防御。", ignoreDef: 0.4 },
+  yunhe: { name: "轻", blurb: "更好闪。心境好的时候，也更准。", dodge: 0.05, moodHit: true },
+  jinding: { name: "决", blurb: "心定就打得准。破戒则钝一截。", cleanHit: 0.06 }
+};
+
+JH.TRAITS = {
+  meng: { name: "手沉", line: "攻击 +2。这一世都在。" },
+  hou: { name: "厚皮", line: "防御 +3。这一世都在。" },
+  qing: { name: "脚轻", line: "身法 +2。这一世都在。" },
+  yao: { name: "药香", line: "每场胜利回复一点气血。" },
+  tan: { name: "眼尖", line: "赢了多得一点铜钱。" }
+};
+
 /** Entry thresholds. switchAdd raises every number when leaving one sect for another. */
 JH.JOIN = {
   yunyou: { str: 11, fist: 12, switchAdd: 4, blurb: "帮里先看你肯不肯把力气砸实。" },

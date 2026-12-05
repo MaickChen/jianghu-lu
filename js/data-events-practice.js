@@ -465,7 +465,7 @@ JH.EVENTS = JH.EVENTS || [];
   });
 
   P({
-    id: "p-spar", weight: 2, cooldown: 4,
+    id: "p-spar", joined: true, weight: 2, cooldown: 4,
     title: "师兄叫你过两招",
     text: ["师兄在门外敲了敲，说只过两招，点到为止。", "比试会耗气血，也会让招式更熟。", "拒绝的话，今日的功课可以做完。"],
     choices: [
@@ -510,7 +510,7 @@ JH.EVENTS = JH.EVENTS || [];
   });
 
   P({
-    id: "p-pilgrim", weight: 1, cooldown: 5,
+    id: "p-pilgrim", once: true, weight: 1, cooldown: 5,
     title: "门外有人求助",
     text: ["一个过路人在门外问，有没有人能看看他扭了的脚。", "你不是药铺，可你手里有金创的法子。", "去看他，这一坐就断了。"],
     choices: [
@@ -551,6 +551,48 @@ JH.EVENTS = JH.EVENTS || [];
         success: { text: ["你很小心地把那半寸导正。收功的时候，比开始深了一点。"], effects: { potential: 9, prof: { nei: 4 } } },
         fail: { text: ["你导过了。真气逆走，你不得不以额头抵住地面。"], effects: { deviation: 2, hp: -12, potential: 2 } }
       }
+    ]
+  });
+
+  P({
+    id: "p-listen", once: true, placeTags: ["town"], weight: 4, early: true, cooldown: 2,
+    title: "茶棚里有人问你",
+    text: ["柳听霜坐在你侧面，扇子没打开。", "她问得很轻：以后若要拜师，你想要一个护着你的门，还是一个让你自己走的门？", "她说答不答都行。可你知道她在记。"],
+    choices: [
+      { id: "shelter", label: "要一个护着我的门", outcomes: [
+        O(100, ["你说想先有个地方落脚。她点头，像把这句话收进袖子。"], { rep: 1, potential: 4 })
+      ]},
+      { id: "road", label: "我自己走", outcomes: [
+        O(100, ["你说门可以以后再看。她笑了一下，没有反驳。"], { potential: 6, prof: { qing: 2 } })
+      ]}
+    ]
+  });
+
+  P({
+    id: "p-stick", once: true, weight: 3, cooldown: 2,
+    title: "歪了一寸的棍",
+    text: ["慧尘把木棍递到你面前，比划了一个他自己也说不清的架势。", "最后那一寸是歪的。他看着你，等你告诉他要不要改。", "改了，他会谢。不改，他也许今晚又能顺一次。"],
+    choices: [
+      { id: "fix", label: "帮他把那一寸扳正", outcomes: [
+        O(100, ["你按住他的腕，把棍子送回正中。慧尘哦了一声，像第一次看懂。"], { potential: 6, prof: { weapon: 3 }, rep: 1 })
+      ]},
+      { id: "leave", label: "让他自己再砸", outcomes: [
+        O(100, ["你说顺的那一下不必急着改。他点头，又把棍子抡歪了。"], { potential: 4, prof: { fist: 2 } })
+      ]}
+    ]
+  });
+
+  P({
+    id: "p-elder", once: true, weight: 3, cooldown: 2,
+    title: "老人替你顺了半口气",
+    text: ["陆沉舟从你身边走过，忽然停住。", "他说你的肩高了半分，气就堵在那里。", "他可以帮你按下去。也可以当你没听见，继续自己练。"],
+    choices: [
+      { id: "yes", label: "请他按一下", outcomes: [
+        O(100, ["他的手很轻。肩落下去的时候，你才觉得刚才有多僵。"], { potential: 8, prof: { nei: 3 }, mp: 8 })
+      ]},
+      { id: "no", label: "我自己来", outcomes: [
+        O(100, ["你谢过他，仍按原来的架子练完。他没有再劝。"], { potential: 5, prof: { fist: 2 } })
+      ]}
     ]
   });
 })();
