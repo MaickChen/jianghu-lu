@@ -555,6 +555,20 @@ JH.EVENTS = JH.EVENTS || [];
   });
 
   P({
+    id: "p-deeper", minRealm: 1, weight: 3, cooldown: 5,
+    title: "这一坐比入门深",
+    text: ["你按以前的法子坐下，气却比入门时多走了一寸。", "那一寸停在脚底，不再只在胸口打转。", "顺着它沉下去，还是拉回原来的架子。"],
+    choices: [
+      { id: "sink", label: "让它沉到脚底", insight: "境界过了入门，气才肯走到站稳的那只脚。", outcomes: [
+        O(100, ["你没有急着出拳。等气沉实，再起身，肩比刚才松。"], { potential: 6, prof: { nei: 2 } })
+      ]},
+      { id: "old", label: "仍按入门的架子", insight: "架子还是旧的。新的那一寸气，你没有用。", outcomes: [
+        O(100, ["你走完熟悉的一路。稳，可也没有新的。"], { potential: 3, prof: { fist: 2 } })
+      ]}
+    ]
+  });
+
+  P({
     id: "p-listen", once: true, placeTags: ["town"], weight: 4, early: true, cooldown: 2,
     title: "茶棚里有人问你",
     text: ["柳听霜坐在你侧面，扇子没打开。", "她问得很轻：以后若要拜师，你想要一个护着你的门，还是一个让你自己走的门？", "她说答不答都行。可你知道她在记。"],

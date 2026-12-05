@@ -98,7 +98,10 @@ var JH = globalThis.JH || (globalThis.JH = {});
   function renderWorld() {
     var p = JH.PLACES[state.place];
     var exitList = typeof p.exits === "function" ? p.exits(state) : (p.exits || []);
-    var exits = exitList.map(function (e) {
+    var exits = exitList.filter(function (e) {
+      if (e.to === "backhill" && state.sect !== (state.visiting || state.sect)) return false;
+      return true;
+    }).map(function (e) {
       return "<button class=\"exit\" type=\"button\" data-go=\"" + e.to + "\"><span class=\"dir\">" + esc(e.dir) + "</span><span class=\"to\">" + esc(e.label) + "</span></button>";
     }).join("");
     var rows = JH.nearbyOf(state).map(function (n) {
@@ -108,7 +111,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
       var tagClass = n.kind === "enemy" ? "tag" : "tag mute";
       if (tag === "凶险" || tag === "头目" || tag === "夜行") tagClass = "tag";
       var attrs = n.kind === "enemy"
-        ? "data-fight=\"" + n.monster + "\""
+        ? "data-fight=\"" + n.monster + "\"" + (n.quest ? " data-quest=\"" + n.quest + "\"" : "")
         : n.kind === "explore" ? "data-explore=\"1\""
         : n.kind === "site" ? "data-site=\"" + n.id + "\""
         : n.kind === "gate" ? "data-gate=\"" + n.id + "\""
@@ -128,8 +131,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var notes = JH.notesHere ? JH.notesHere(state) : [];
     var logs = notes.map(function (n) { return "<p>" + esc(n.text) + "</p>"; }).join("");
     $("screen-world").innerHTML =
-      "<div class=\"scene\"><p>" + esc(JH.placeDesc(state)) + "</p>" +
-      "<div class=\"rec-line\">推荐境界 · " + esc(p.rec || "入门") + " · " + esc(JH.TIME_NAMES[state.time]) + "</div>" +
+      "<div class=\"scene\">" + (JH.placeArt ? JH.placeArt(state.place) : "") + "<p>" + esc(JH.placeDesc(state)) + "</p>" +
+      "<div class=\"rec-line\">推荐境界 · " + esc(p.rec || "入门") + " · " + esc(JH.TIME_NAMES[state.time]) + ((p.danger || 0) > state.realm ? " · 以你现在的境界，这里会很疼" : "") + "</div>" +
       "<div class=\"section-label\" id=\"threads-label\">你卷进了谁的事</div>" + threadHtml +
       (sectLine ? "<p class=\"hint\" id=\"sect-errand\">门里的事 · " + esc(sectLine) + "</p>" : "") +
       "</div>" +
@@ -199,7 +202,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
       var name = JH.gearName ? JH.gearName(it) : meta.name;
       var line = it.gear && JH.gearLine ? JH.gearLine(it) : JH.itemUseLine(meta);
       var rar = it.gear && JH.RARITY[it.gear.rarity];
-      var q = rar && rar.name !== "凡品" ? "<span class=\"tag " + rar.cls + "\">" + esc(rar.name) + "</span>" : (meta.quality ? "<span class=\"tag gold\">" + esc(meta.quality) + "</span>" : "");
+      var q = rar && rar.name !== "凡品" ? "<span class=\"tag " + rar.cls + "\">" + esc(rar.name) + "</span>" : (meta.quality ? "<span class=\"tag gold\">" + esc(JH.qualityLabel ? JH.qualityLabel(meta.quality) : meta.quality) + "</span>" : "");
       var tag = equipped ? "<span class=\"tag ok\">已装备</span>" : q;
       return "<button class=\"row\" type=\"button\" data-item=\"" + esc(ref) + "\">" + JH.itemIcon(it.id) +
         "<span class=\"item-copy\"><span class=\"name " + (rar ? rar.cls : "") + "\">" + esc(name) + qty + "</span><div class=\"sub\">" + esc(line) + "</div></span>" + tag + "</button>";
@@ -210,7 +213,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
   function renderSect() {
     if (!state.sect || !JH.SECTS[state.sect]) {
       $("screen-sect").innerHTML =
-        "<div class=\"who\" style=\"text-align:left\"><h2>散人</h2><p>尚未拜师。拳脚、兵器、轻功、内功都可以在这里空练。</p></div>" +
+        "<div class=\"who\" style=\"text-align:left\"><p>尚未拜师。拳脚、兵器、轻功、内功都可以在这里空练。</p></div>" +
         "<div class=\"nums\"><span>拳脚 " + state.prof.fist + "</span><span>兵器 " + state.prof.weapon + "</span><span>轻功 " + state.prof.qing + "</span><span>内功 " + state.prof.nei + "</span></div>" +
         drillMarkup("演练") +
         "<p class=\"hint\">空练长的是基本功和潜能，不传门派绝学。先站桩，再出拳。</p>" +
@@ -408,10 +411,11 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var known = sid ? state.skills[sid] : null;
     var cost = known ? 8 + known.lv * 2 : 99;
     var noSkill = !known || state.mp < cost;
+    var skillNote = !known ? " · 尚未学会运功" : (state.mp < cost ? " · 内力不足（需 " + cost + "）" : " · 耗内力 " + cost);
     var noItem = !JH.bestCombatItem(state);
     box.innerHTML =
-      "<button class=\"auto-btn" + (battle.auto ? " on" : "") + "\" type=\"button\" id=\"btn-auto\">" + (battle.auto ? "取消自动" : "自动") + "</button>" +
-      "<div class=\"skill-now\">当前 · " + esc(meta ? meta.name : "寻常攻势") + (noSkill ? " · 内力不足" : " · 耗内力 " + cost) + "</div>" +
+      "<button class=\"auto-btn" + (battle.auto ? " on" : "") + "\" type=\"button\" id=\"btn-auto\">" + (battle.auto ? "停止自动" : "自动出招") + "</button>" +
+      "<div class=\"skill-now\">当前 · " + esc(meta ? meta.name : "寻常攻势") + skillNote + "</div>" +
       "<div class=\"btn-row\"><button class=\"btn btn-ink\" type=\"button\" id=\"btn-atk\">攻击</button>" +
       "<button class=\"btn btn-cinnabar\" type=\"button\" id=\"btn-skill\"" + (noSkill ? " disabled" : "") + ">运功</button></div>" +
       "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-item\"" + (noItem ? " disabled" : "") + ">用药</button>" +
@@ -547,14 +551,10 @@ var JH = globalThis.JH || (globalThis.JH = {});
     autoTimer = setInterval(function () {
       if (!battle || battle.over || battle.busy || !battle.auto) { clearInterval(autoTimer); return; }
       if ($("modal").classList.contains("show")) return;
-      var hpR = state.hp / JH.maxHp(state);
-      if (hpR < 0.42 && JH.bestCombatItem(state)) act("item");
-      else {
-        var known = state.skills[JH.activeSkillId(state)];
-        var cost = known ? 8 + known.lv * 2 : 99;
-        if (state.mp >= cost && battle.hp > battle.maxHp * 0.28) act("skill");
-        else act("atk");
-      }
+      var known = state.skills[JH.activeSkillId(state)];
+      var cost = known ? 8 + known.lv * 2 : 99;
+      if (known && state.mp >= cost && battle.hp > battle.maxHp * 0.28) act("skill");
+      else act("atk");
     }, 1200);
   }
 
@@ -577,7 +577,9 @@ var JH = globalThis.JH || (globalThis.JH = {});
     $("battle-me").src = JH.STAGES[stage - 1].img;
     $("battle-me-name").textContent = state.name;
     $("battle-foe-name").textContent = battle.name;
+    battle.quest = extra.quest || "";
     if (battle.wolf) $("foe-art").innerHTML = "<img alt=\"" + esc(battle.name) + "\" src=\"img/wolf.jpg\">";
+    else if (JH.foeArt && JH.foeArt(monsterId)) $("foe-art").innerHTML = JH.foeArt(monsterId);
     else $("foe-art").innerHTML = "<div class=\"glyph\">" + esc(battle.glyph || "敌") + "</div>";
     $("log").innerHTML = "";
     $("battle").classList.add("show");
@@ -610,14 +612,15 @@ var JH = globalThis.JH || (globalThis.JH = {});
             return;
           }
           if (result.go) showTab("world");
-          openBattle(result.followFight || monsterId, { noEvent: true });
+          openBattle(result.followFight || monsterId, { noEvent: true, quest: opts.quest || "" });
         }
       });
       return;
     }
     openBattle(monsterId, {
       mid: plan.phase === "mid" ? plan.event : null,
-      after: plan.phase === "after" ? plan.event : null
+      after: plan.phase === "after" ? plan.event : null,
+      quest: opts.quest || ""
     });
   }
 
@@ -626,7 +629,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var left = JH.drillsLeft(state);
     var cap = JH.drillCap(state);
     var word = gate.ok ? label : (((state.drills | 0) >= cap) ? "气尽" : "内力不足");
-    var why = gate.ok ? "打赢一场，或去客栈住店，气会回来。" : gate.text;
+    var why = gate.ok ? "打赢一场，或去客栈住店、喝热汤，今日的坐数会回来。" : gate.text;
     var extra = "";
     if (state.yangqi) extra += "养气丹还垫着今日这一坐。";
     if ((state.peiyuan | 0) > 0) extra += "培元已入骨，每日多 " + (state.peiyuan | 0) + " 坐。";
@@ -641,7 +644,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
       title: title,
       paragraphs: [lead],
       buttons: list.map(function (offer, i) {
-        var icon = offer.kind === "item" ? JH.itemIcon(offer.id) : "<span class=\"empty-ico\"></span>";
+        var icon = offer.kind === "item" ? JH.itemIcon(offer.id) : (JH.traitIcon ? JH.traitIcon(offer.id) : "<span class=\"empty-ico\"></span>");
         return {
           id: "offer:" + i,
           html: "<span class=\"item-btn\">" + icon + "<span class=\"item-copy\"><span class=\"n\">" + esc(offer.name) + "</span><span class=\"u\">" + esc(offer.line) + "</span></span></span>"
@@ -746,7 +749,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
     });
   }
 
-  function maybeLife(moment) {
+  function maybeLife(moment, resume) {
     if (!state || state.dead) return false;
     if ($("battle").classList.contains("show")) return false;
     if ($("modal").classList.contains("show") && $("modal").dataset.lock === "1") return false;
@@ -764,6 +767,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
         commit("event", { eventId: ev.id, place: state.place });
         renderAll();
         if (result.followFight) startFight(result.followFight, { noEvent: true });
+        else if (resume) resume();
       }
     });
     return true;
@@ -866,8 +870,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
         if (act === "close") { hideModal(); return; }
         var npc = JH.NPCS[id];
         if (act === "shop") {
-          if (maybeLife("shop")) return;
-          showShop(npc.shop);
+          var backToGoods = function () { showShop(npc.shop); };
+          if (!maybeLife("shop", backToGoods)) backToGoods();
           return;
         }
         if (act === "sell") { showSell(npc.shop); return; }
@@ -1022,6 +1026,9 @@ var JH = globalThis.JH || (globalThis.JH = {});
   function renderBoot() {
     var boot = $("boot");
     boot.classList.remove("hidden");
+    $("main").setAttribute("hidden", "");
+    var tabs = document.querySelector(".tabs");
+    if (tabs) tabs.setAttribute("hidden", "");
     if (draft.step === "mode") {
       boot.innerHTML =
         "<h1>江湖路</h1><p class=\"boot-lead\">一个人走，或把位子留给以后的同道。进度存在这台设备上。</p>" +
@@ -1090,7 +1097,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
         title: "十扇门",
         paragraphs: [
           "镇北的土路分成许多小路，通向十扇还关着的门。禅武、清微、剑岳、云游，再往深处还有幽陵、毒沼、烈火、碧屿、云鹤、金顶。",
-          "守门人只认门槛。拳脚、兵器、心性，一样一样写在嘴上。不够的人可以站在门外看，不能拜进去。"
+          "守门人只认门槛。拳脚、兵器、心性，一样一样写在嘴上。不够格的人可以站在门外看，不能拜进去。"
         ]
       },
       {
@@ -1200,7 +1207,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
         commit("presence");
       });
     }
-    $("boot").classList.add("hidden");
+    revealPlay();
     showTab("world");
     renderAll();
     commit("presence");
@@ -1268,6 +1275,20 @@ var JH = globalThis.JH || (globalThis.JH = {});
       if (e.target.id === "btn-rebirth-yes") { rebirth(); return; }
       if (state && state.dead) return;
 
+      if (e.target.id === "btn-continue") {
+        revealPlay();
+        showTab("world");
+        renderAll();
+        return;
+      }
+      if (e.target.id === "btn-fresh") {
+        session.clear();
+        state = null;
+        battle = null;
+        revealPlay();
+        renderBoot();
+        return;
+      }
       if (e.target.id === "btn-start") { openTale(); return; }
       if (e.target.id === "btn-tale") { advanceTale(); return; }
       if (e.target.id === "btn-join-close") { $("boot").classList.add("hidden"); return; }
@@ -1306,7 +1327,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
       if (go) {
         var moved = JH.travel(state, go.dataset.go);
         if (!moved.ok) { toast(moved.text || "走不过去。"); return; }
-        if (moved.warn) toast(moved.warn);
+        var arrived = [moved.dawn, moved.warn].filter(Boolean).join("");
+        if (arrived) toast(arrived);
         commit("presence");
         renderAll();
         $("main").scrollTop = 0;
@@ -1315,7 +1337,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
         return;
       }
       var fight = e.target.closest("[data-fight]");
-      if (fight) { startFight(fight.dataset.fight); return; }
+      if (fight) { startFight(fight.dataset.fight, { quest: fight.dataset.quest || "" }); return; }
       var siteBtn = e.target.closest("[data-site]");
       if (siteBtn) {
         var seen = JH.survey(state, siteBtn.dataset.site);
@@ -1338,10 +1360,12 @@ var JH = globalThis.JH || (globalThis.JH = {});
       }
       var npc = e.target.closest("[data-npc]");
       if (npc) {
-        if (!maybeLife("talk")) {
-          if (JH.noteSeen) JH.noteSeen(state, npc.dataset.npc);
-          showNpc(npc.dataset.npc);
-        }
+        var npcId = npc.dataset.npc;
+        var openNpc = function () {
+          if (JH.noteSeen) JH.noteSeen(state, npcId);
+          showNpc(npcId);
+        };
+        if (!maybeLife("talk", openNpc)) openNpc();
         return;
       }
       var ail = e.target.closest("[data-ail]");
@@ -1525,6 +1549,25 @@ var JH = globalThis.JH || (globalThis.JH = {});
     });
   }
 
+  function revealPlay() {
+    $("main").removeAttribute("hidden");
+    var tabs = document.querySelector(".tabs");
+    if (tabs) tabs.removeAttribute("hidden");
+    $("boot").classList.add("hidden");
+  }
+
+  function showContinue() {
+    $("main").setAttribute("hidden", "");
+    var tabs = document.querySelector(".tabs");
+    if (tabs) tabs.setAttribute("hidden", "");
+    $("boot").classList.remove("hidden");
+    $("boot").innerHTML =
+      "<h1>江湖路</h1><p class=\"boot-lead\">" + esc(state.name) + "还在路上。</p>" +
+      "<p class=\"hint\">可以接着这一世，也可以另起炉灶。另起会清掉本机这份进度。</p>" +
+      "<div class=\"boot-foot\"><button class=\"btn btn-ink\" type=\"button\" id=\"btn-continue\">继续</button>" +
+      "<button class=\"btn\" type=\"button\" id=\"btn-fresh\">新开一生</button></div>";
+  }
+
   function init() {
     session = JH.createSession();
     try {
@@ -1534,11 +1577,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
     wire();
     if (!state) renderBoot();
     else if (state.dead) showDeath(false);
-    else {
-      $("boot").classList.add("hidden");
-      showTab("world");
-      renderAll();
-    }
+    else showContinue();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

@@ -51,11 +51,22 @@ JH.PEOPLE = {
           ]
         };
       }
+      if (state.flags && state.flags["jade-kept"]) {
+        return { text: "江小闲不在原来的台阶上。有人说他连夜走了，没再提那块玉。", actions: [] };
+      }
       var bit = taskTalk(state, "jade");
-      var lead = beat >= 1
-        ? "江小闲还站在原来的地方，泥没干。「山贼就在官道上，你从镇东出去就能看见。打跑一个，玉还我。这不是你的命，是我自己丢的。」"
-        : "江小闲衣裳太新，鞋上却全是泥。「我把一块养气玉掉在官道上，追上去的时候，山贼先看见了它。」他挠头，「你若打跑他们，玉还我。不打也行，我再自己找。」";
-      return { text: lead + bit.extra, actions: bit.actions };
+      var holding = !!(state.flags && state.flags["jade-from-bandit"] && JH.itemQty(state, "jade") >= 1);
+      var lost = !!(state.flags && state.flags["jade-from-bandit"] && !holding);
+      var lead = holding
+        ? "江小闲看见你袖中的玉，眼睛亮了一下。「就是这块。你若还我，我谢你。你若要留下，我也拦不住，只是以后别再来找我。」"
+        : lost
+          ? "江小闲等了一会儿，摇头。「玉不在你身上。没有玉，我收不了这个情。」"
+          : (beat >= 1
+            ? "江小闲还站在原来的地方，泥没干。「带『寻玉』的那伙山贼在官道上。打跑他们，玉会到你手里，再拿来还我。这不是你的命，是我自己丢的。」"
+            : "江小闲衣裳太新，鞋上却全是泥。「我把一块养气玉掉在官道上，追上去的时候，山贼先看见了它。」他挠头，「你若打跑他们，玉还我。不打也行，我再自己找。」");
+      var actions = bit.actions.slice();
+      if (holding) actions.push({ id: "jiangxian-keep", label: "玉我留下" });
+      return { text: lead + bit.extra, actions: actions };
     }
   },
   guqingheng: {

@@ -370,6 +370,15 @@ JH.JOIN = {
   liehuo: { str: 12, will: 9, trial: "trial-guard", trialName: "外坛弟子", switchAdd: 4, blurb: "力道够用就行，门却要用打来开。" }
 };
 
+JH.BEAST_LOGS = {
+  atk: ["你侧身让过{foe}的扑击，掌缘切在它颈侧。", "你沉肩撞上{foe}的前胸，它的爪子在空里抓了一下。"],
+  skill: ["你把劲送进{foe}的扑势里，它四爪一软。", "这一记正打在{foe}张嘴的时候，牙关撞在一起。"],
+  skillHigh: ["劲从脚底起来，{foe}整条身子被你送出去。"],
+  miss: ["{foe}矮身滑过，只被掌风掀起一层毛。"],
+  dodge: ["你让过{foe}的爪，衣襟只擦破一线。"],
+  hurt: ["{foe}的爪子挂过你的肩，血热了一下。", "{foe}一头撞在你胸口，你闷哼着退了半步。"]
+};
+
 JH.WANDER_LOGS = {
   atk: [
     "你抡出一记朴实的攻势，打在{foe}身上。",

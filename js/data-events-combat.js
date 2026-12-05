@@ -6,7 +6,7 @@ JH.EVENTS = JH.EVENTS || [];
   function O(w, text, effects) { return { w: w, text: text, effects: effects || {} }; }
 
   C({
-    id: "c-weapon-drop", phase: ["mid"], weight: 2, early: true, cooldown: 4,
+    id: "c-weapon-drop", phase: ["mid"], weight: 2, early: true, cooldown: 4, skipTags: ["beast"],
     title: "兵器脱手",
     text: ["交手到半途，{foe}的兵器忽然脱手，在地上打了个转。", "空门大开，可那件兵器也近在你脚边。", "抢下来，还是直接取它的要害，只能选一个。"],
     choices: [

@@ -11,6 +11,7 @@ const files = [
   "js/data-sects.js",
   "js/data-items.js",
   "js/item-art.js",
+  "js/place-art.js",
   "js/loot.js",
   "js/data-people.js",
   "js/threads.js",
@@ -462,10 +463,24 @@ sandbox.Math.random = () => 0.01;
 const payoff = JH.rollLife(asker, "errand");
 sandbox.Math.random = rndErr;
 assert(!payoff || payoff.id !== "l-extra", "accept does not open the payoff card");
-asker.tasks.jade.progress = 1;
+assert(!JH.turnIn(asker, "jade").ok, "no jade, no turn-in");
+asker.flags["jade-from-bandit"] = 1;
+JH.addItem(asker, "jade", 1);
+assert(JH.taskLabel(asker, "jade") === "寻玉 1/1", "label once the jade is held");
 assert(JH.turnIn(asker, "jade").ok && asker.flags.justTurned === 1, "turn-in marks itself");
+assert(JH.itemQty(asker, "jade") === 0, "returning the jade spends it");
 assert(JH.threadBeat(asker, "jiangxian") === 2, "jade returned, story continues");
 assert(JH.npcView(asker, "jiangxian").text.indexOf("茶棚") >= 0, "later beat offers a choice");
+const thief = JH.newGame({ name: "贪", gender: "male" });
+JH.acceptTask(thief, "jade");
+thief.flags["jade-from-bandit"] = 1;
+JH.addItem(thief, "jade", 1);
+assert(JH.personAct(thief, "jiangxian", "jiangxian-keep").ok && JH.itemQty(thief, "jade") === 1, "keeping the jade is allowed");
+assert(thief.tasks.jade.status === "done" && thief.rep < 0, "keeping it costs reputation");
+const quarry = JH.newGame({ name: "夺", gender: "male" });
+JH.acceptTask(quarry, "jade");
+const jadeWin = JH.finishVictory(quarry, { name: "山贼", monsterId: "bandit", level: 3, exp: 10, copper: [4, 6], tags: ["human", "bandit"], drops: [], hp: 0, maxHp: 20, quest: "jade" });
+assert(jadeWin.drops.indexOf("jade") >= 0 && JH.itemQty(quarry, "jade") === 1, "quest bandit drops the jade");
 
 const msg = JH.newGame({ name: "话", gender: "male" });
 assert(JH.acceptTask(msg, "oath").ok);

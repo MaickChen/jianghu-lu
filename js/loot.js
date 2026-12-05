@@ -91,7 +91,8 @@ JH.gearLine = function (row) {
   var rar = JH.RARITY[row.gear.rarity] ? JH.RARITY[row.gear.rarity].name : "凡品";
   var kind = base.kind === "weapon" ? "兵器" : base.kind === "armor" ? "衣甲" : "饰品";
   if (!bits.length) bits.push(JH.itemUseLine(base));
-  return rar + kind + "。" + bits.join("，") + "。";
+  var body = bits.join("，").replace(/。+$/, "");
+  return rar + kind + "。" + body + "。";
 };
 
 function bonusOf(row) {
@@ -176,16 +177,19 @@ JH.rollCombatGear = function (state, battle) {
   var tags = (battle && battle.tags) || [];
   var elite = tags.indexOf("elite") >= 0;
   var boss = tags.indexOf("boss") >= 0;
-  var chance = 0.42 + danger * 0.12 + (elite ? 0.28 : 0) + (boss ? 0.4 : 0);
+  var early = ((state && state.realm) || 0) === 0 && ((state && state.level) || 1) < 5;
+  var chance = (early ? 0.22 : 0.42) + danger * 0.12 + (elite ? 0.28 : 0) + (boss ? 0.4 : 0);
   if (Math.random() > Math.min(0.9, chance)) return null;
   var roll = Math.random() + danger * 0.08 + ((state.realm || 0) * 0.05) + (elite ? 0.12 : 0) + (boss ? 0.2 : 0);
+  if (early) roll -= 0.28;
   var rarity = "fan";
-  if (roll > 0.96) rarity = "ming";
-  else if (roll > 0.78) rarity = "zhen";
-  else if (roll > 0.46) rarity = "ling";
+  if (roll > 0.97) rarity = "ming";
+  else if (roll > 0.88) rarity = "zhen";
+  else if (roll > 0.62) rarity = "ling";
   var unique = null;
   var base = chooseBase(state, battle);
-  if (rarity === "ming" || Math.random() < (boss ? 0.35 : elite ? 0.16 : 0.07)) {
+  var uniqueChance = boss ? 0.35 : elite ? 0.16 : (early ? 0.02 : 0.07);
+  if (rarity === "ming" || Math.random() < uniqueChance) {
     var ids = Object.keys(JH.UNIQUES);
     unique = pick(ids);
     base = JH.UNIQUES[unique].base;

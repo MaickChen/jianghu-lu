@@ -98,13 +98,14 @@ JH.setThread = function (state, id, beat, opts) {
   if (rose) cur.beat = beat;
   if (opts.close) cur.closed = true;
   state.threads[id] = cur;
-  if (rose && opts.note) JH.pushNote(state, opts.note, opts.place || state.place, id);
+  if (rose && opts.note) JH.pushNote(state, opts.note, opts.place || state.place, id, !!opts.replace);
   return cur;
 };
 
-JH.pushNote = function (state, text, place, who) {
+JH.pushNote = function (state, text, place, who, replace) {
   if (!text) return;
   state.notes = state.notes || [];
+  if (replace && who) state.notes = state.notes.filter(function (n) { return n.who !== who; });
   state.notes.push({ place: place || state.place || "", who: who || "", text: text });
   if (state.notes.length > 24) state.notes = state.notes.slice(-24);
 };
@@ -126,7 +127,10 @@ JH.threadEntries = function (state) {
     var beat = JH.threadBeat(state, id);
     var wait = def.wait[beat] || def.wait[1] || "";
     if (id === "jiangxian" && state.tasks && state.tasks.jade && state.tasks.jade.status === "active") {
-      wait = "官道上就能看见那伙山贼（" + JH.taskLabel(state, "jade") + "）。打跑一个就能还。他人在青石镇，不去也不耽误你走路。";
+      var holding = !!(state.flags && state.flags["jade-from-bandit"] && JH.itemQty(state, "jade") >= 1);
+      wait = holding
+        ? "养气玉在你身上（寻玉 1/1）。可以还给青石镇的江小闲，也可以私藏。私藏他会记得。"
+        : "官道上那伙山贼还带着玉（寻玉 0/1）。打跑带「寻玉」的那一个，玉才会到你手里。";
     }
     if (id === "yaopu" && state.tasks && state.tasks.wolves && state.tasks.wolves.status === "active") {
       wait = JH.taskLabel(state, "wolves") + "。" + wait;
@@ -207,8 +211,19 @@ JH.personAct = function (state, who, act) {
   }
   if (act === "jiangxian-drop") {
     state.flags["jiangxian-drop"] = 1;
-    JH.setThread(state, "jiangxian", 3, { close: true, note: "你放下了江小闲后面的事。玉已经还了。", who: "jiangxian" });
+    JH.setThread(state, "jiangxian", 3, { close: true, replace: true, note: "你放下了江小闲后面的事。玉已经还了。", who: "jiangxian" });
     return { ok: true, text: "你说后面的事他自己走。他挠了挠头，没有拉你。" };
+  }
+  if (act === "jiangxian-keep") {
+    if (!state.flags["jade-from-bandit"] || JH.itemQty(state, "jade") < 1) {
+      return { ok: false, text: "你身上没有那块从山贼那里夺来的玉。" };
+    }
+    state.flags["jade-kept"] = 1;
+    if (state.tasks.jade) state.tasks.jade.status = "done";
+    state.rep -= 2;
+    state.enyi = Math.max(0, (state.enyi | 0) - 1);
+    JH.setThread(state, "jiangxian", 3, { close: true, replace: true, note: "你把养气玉私藏了。江小闲不再见你。", who: "jiangxian" });
+    return { ok: true, text: "你把玉收进怀里。江小闲愣住，没再说话。声望掉了一截，这块玉归你，他也不会再托你办事。" };
   }
   if (act === "suo-quiet") {
     state.flags["suo-quiet"] = 1;

@@ -430,7 +430,7 @@ JH.EVENTS = JH.EVENTS || [];
   });
 
   L({
-    id: "l-jx-jade", thread: "jiangxian", minBeat: 1, maxBeat: 1, when: ["travel"], placeTags: ["road"], weight: 5, cooldown: 4,
+    id: "l-jx-jade", thread: "jiangxian", minBeat: 1, maxBeat: 1, unlessFlag: "jade-from-bandit", when: ["travel"], placeTags: ["road"], weight: 5, cooldown: 4,
     title: "坡下那伙人",
     text: ["官道坡下有人横着刀，腰里别着一块温玉，不像他们的东西。", "江小闲说的就是这块。打跑一个，玉就能还。", "你也可以绕开。这不是你的出身。"],
     choices: [
