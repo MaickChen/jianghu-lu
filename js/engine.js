@@ -25,7 +25,7 @@ JH.neiMul = function (state) {
 JH.maxHp = function (state) {
   var realmBonus = [0, 24, 50, 80, 120, 170][state.realm] || 0;
   var hp = 104 + state.attrs.con * 5 + (state.level - 1) * (15 + Math.floor(state.attrs.con / 12)) + realmBonus;
-  var armor = itemOf(state.equip && state.equip.armor);
+  var armor = JH.worn ? JH.worn(state, "armor") : itemOf(state.equip && state.equip.armor);
   if (armor && armor.hp) hp += armor.hp;
   if (state.status && state.status.injury > 0) hp = Math.round(hp * 0.86);
   return Math.max(1, hp);
@@ -34,7 +34,7 @@ JH.maxHp = function (state) {
 JH.maxMp = function (state) {
   var realmBonus = [0, 12, 28, 48, 70, 100][state.realm] || 0;
   var mp = 46 + state.attrs.int * 3 + (state.level - 1) * 7 + JH.internalLevel(state) * 5 + realmBonus;
-  var acc = itemOf(state.equip && state.equip.accessory);
+  var acc = JH.worn ? JH.worn(state, "accessory") : itemOf(state.equip && state.equip.accessory);
   if (acc && acc.mp) mp += acc.mp;
   return Math.max(1, mp);
 };
@@ -73,17 +73,28 @@ function rollAttrs(sect) {
 JH.previewAttrs = rollAttrs;
 
 JH.attackPower = function (state) {
-  var weapon = itemOf(state.equip.weapon) || { atk: 2, quality: "凡铁" };
+  var weapon = (JH.worn && JH.worn(state, "weapon")) || { atk: 2, quality: "凡铁" };
   var qmul = JH.QUALITY_MUL[weapon.quality] || 1;
   var atk = (weapon.atk * qmul + state.attrs.str * 0.75 + state.prof.weapon * 0.12) * JH.neiMul(state) * 0.92;
-  var acc = itemOf(state.equip.accessory);
+  var acc = JH.worn ? JH.worn(state, "accessory") : itemOf(state.equip.accessory);
   if (acc && acc.atk) atk += acc.atk;
+  if (JH.hasTrait(state, "meng")) atk += 2;
   return Math.max(1, Math.round(atk));
 };
 
 JH.defensePower = function (state) {
-  var armor = itemOf(state.equip.armor);
-  return Math.round(((armor && armor.def) || 0) + state.attrs.con * 0.35);
+  var armor = JH.worn ? JH.worn(state, "armor") : itemOf(state.equip.armor);
+  var def = ((armor && armor.def) || 0) + state.attrs.con * 0.35;
+  if (JH.hasTrait(state, "hou")) def += 3;
+  return Math.round(def);
+};
+
+JH.hasTrait = function (state, id) {
+  return !!state && (state.traits || []).indexOf(id) >= 0;
+};
+
+JH.sectStyle = function (state) {
+  return state && state.sect && JH.SECT_STYLE ? JH.SECT_STYLE[state.sect] : null;
 };
 
 JH.stageOf = function (realm) {
@@ -104,25 +115,36 @@ JH.activeSkillId = function (state) {
 };
 
 JH.itemQty = function (state, id) {
-  var row = (state.bag || []).find(function (x) { return x.id === id; });
-  return row ? row.qty : 0;
+  return (state.bag || []).reduce(function (sum, row) {
+    return sum + (row && row.id === id ? (row.qty || 0) : 0);
+  }, 0);
 };
 
-JH.addItem = function (state, id, n) {
-  if (!JH.ITEMS[id] || !n) return;
-  var row = state.bag.find(function (x) { return x.id === id; });
+JH.addItem = function (state, id, n, gear) {
+  if (!JH.ITEMS[id] || !n) return null;
+  if (gear) {
+    state.bag.push({ id: id, qty: 1, gear: gear });
+    return gear.uid || null;
+  }
+  var row = state.bag.find(function (x) { return x.id === id && !x.gear; });
   if (row) row.qty = Math.min(99, row.qty + n);
   else state.bag.push({ id: id, qty: Math.min(99, n) });
+  return null;
 };
 
 JH.removeItem = function (state, id, n) {
-  var row = state.bag.find(function (x) { return x.id === id; });
+  var row = state.bag.find(function (x) { return x.id === id && !x.gear; }) || state.bag.find(function (x) { return x.id === id; });
   if (!row || row.qty < n) return false;
   row.qty -= n;
-  if (row.qty <= 0) state.bag = state.bag.filter(function (x) { return x.id !== id; });
+  if (row.qty <= 0) {
+    state.bag = state.bag.filter(function (x) { return x !== row; });
+  }
   if (state.equip) {
     ["weapon", "armor", "accessory"].forEach(function (slot) {
-      if (state.equip[slot] === id && JH.itemQty(state, id) <= 0) state.equip[slot] = null;
+      var ref = state.equip[slot];
+      if (!ref) return;
+      if (row.gear && ref === row.gear.uid) state.equip[slot] = null;
+      else if (!row.gear && ref === id && JH.itemQty(state, id) <= 0) state.equip[slot] = null;
     });
   }
   return true;
@@ -522,10 +544,36 @@ JH.clinic = function (state) {
   return { ok: true, text: "掌柜替你敷了药，又让你躺了片刻。伤势平了。" };
 };
 
+JH.DRILL_CAP = 4;
+
+JH.drillsLeft = function (state) {
+  return Math.max(0, JH.DRILL_CAP - ((state && state.drills) | 0));
+};
+
+JH.canDrill = function (state) {
+  if (((state && state.drills) | 0) >= JH.DRILL_CAP) {
+    return { ok: false, text: "今日的气已经用完。住店睡一觉，或在路上打赢一场，才能再坐。" };
+  }
+  var cost = 12;
+  if (((state && state.mp) | 0) < cost) {
+    return { ok: false, text: "内力不够，运不起这一坐。先歇一歇，或用回气丹。" };
+  }
+  return { ok: true, cost: cost };
+};
+
+JH.beginDrill = function (state) {
+  var gate = JH.canDrill(state);
+  if (!gate.ok) return gate;
+  state.drills = (state.drills | 0) + 1;
+  state.mp = Math.max(0, state.mp - gate.cost);
+  return gate;
+};
+
 JH.rest = function (state) {
   if (state.copper < 10) return { ok: false, text: "住店要 10 文，你不够。" };
   state.copper -= 10;
   state.time = 0;
+  state.drills = 0;
   var mh = JH.maxHp(state);
   var mm = JH.maxMp(state);
   state.hp = Math.max(state.hp, Math.round(mh * 0.72));
@@ -535,13 +583,14 @@ JH.rest = function (state) {
   state.status.cold = 0;
   state.status.mood = JH.clamp(state.status.mood + 8, 0, 100);
   JH.clampVitals(state);
-  return { ok: true, text: "你在客栈睡到清晨。人缓过来一些，伤还没有全好。" };
+  return { ok: true, text: "你在客栈睡到清晨。人缓过来一些，今日的气也回来了。" };
 };
 
 JH.meal = function (state) {
   if (state.copper < 18) return { ok: false, text: "热汤要 18 文，你不够。" };
   state.copper -= 18;
   state.time = 0;
+  state.drills = 0;
   state.hp = Math.max(state.hp, Math.round(JH.maxHp(state) * 0.92));
   state.mp = Math.max(state.mp, Math.round(JH.maxMp(state) * 0.75));
   if (state.status.injury > 0) state.status.injury -= 1;
@@ -549,7 +598,7 @@ JH.meal = function (state) {
   state.status.cold = 0;
   state.status.mood = JH.clamp(state.status.mood + 14, 0, 100);
   JH.clampVitals(state);
-  return { ok: true, text: "你喝了一碗热汤，在炕上睡到清晨。人缓过来大半。" + JH.rumorBrief(state) };
+  return { ok: true, text: "你喝了一碗热汤，在炕上睡到清晨。人缓过来大半，今日的气也回来了。" + JH.rumorBrief(state) };
 };
 
 JH.brew = function (state) {
@@ -746,26 +795,37 @@ JH.combinePages = function (state) {
   return { ok: true, text: "三页拼成一部九玄总纲残本。" };
 };
 
-JH.equipItem = function (state, id) {
+JH.equipItem = function (state, ref) {
+  var row = JH.rowByRef ? JH.rowByRef(state, ref) : null;
+  var id = row ? row.id : ref;
   var meta = JH.ITEMS[id];
   if (!meta || !meta.slot) return { ok: false, text: "这个不能装备。" };
-  if (JH.itemQty(state, id) <= 0) return { ok: false, text: "你没有这个。" };
-  if (state.equip[meta.slot] === id) {
+  if (!row && JH.itemQty(state, id) <= 0) return { ok: false, text: "你没有这个。" };
+  var stored = row && row.gear ? row.gear.uid : id;
+  var label = JH.gearName ? JH.gearName(row || { id: id }) : meta.name;
+  if (state.equip[meta.slot] === stored) {
     state.equip[meta.slot] = null;
     JH.clampVitals(state);
-    return { ok: true, text: "你卸下了" + meta.name + "。" };
+    return { ok: true, text: "你卸下了" + label + "。" };
   }
-  state.equip[meta.slot] = id;
+  state.equip[meta.slot] = stored;
   JH.clampVitals(state);
-  return { ok: true, text: "你装备了" + meta.name + "。" };
+  return { ok: true, text: "你装备了" + label + "。" };
 };
 
-JH.discardItem = function (state, id) {
+JH.discardItem = function (state, ref) {
+  var row = JH.rowByRef ? JH.rowByRef(state, ref) : null;
+  if (row && row.gear) {
+    var name = JH.gearName(row);
+    state.bag = state.bag.filter(function (x) { return x !== row; });
+    ["weapon", "armor", "accessory"].forEach(function (slot) {
+      if (state.equip[slot] === row.gear.uid) state.equip[slot] = null;
+    });
+    return { ok: true, text: "你丢弃了" + name + "。" };
+  }
+  var id = row ? row.id : ref;
   var meta = JH.ITEMS[id];
   if (!meta) return { ok: false, text: "没有这件东西。" };
-  if (["yao", "qi", "liao", "du", "xiang", "dan"].indexOf(id) < 0 && meta.kind !== "mat") {
-    /* gear can be discarded too */
-  }
   if (!JH.removeItem(state, id, 1)) return { ok: false, text: "你没有这个。" };
   return { ok: true, text: "你丢弃了" + meta.name + "。" };
 };
@@ -788,12 +848,18 @@ JH.eventContext = function (state, monster) {
     eventClock: state.eventClock || 0,
     battleCount: state.battleCount || 0,
     practiceCount: state.practiceCount || 0,
-    lastEvent: state.lastEvent || null
+    lastEvent: state.lastEvent || null,
+    recentEvents: state.recentEvents || [],
+    sect: state.sect
   };
 };
 
 function eventReady(e, ctx) {
   if (e.once && ctx.flags[e.id]) return false;
+  if (e.joined && !ctx.sect) return false;
+  if (e.when && ctx.moment && e.when.indexOf(ctx.moment) < 0) return false;
+  if (e.minRealm != null && (ctx.realm || 0) < e.minRealm) return false;
+  if ((ctx.recentEvents || []).indexOf(e.id) >= 0) return false;
   if (ctx.lastEvent && ctx.lastEvent === e.id) return false;
   var cd = e.cooldown || 4;
   if (ctx.cooldowns[e.id] != null && (ctx.eventClock - ctx.cooldowns[e.id]) < cd) return false;
@@ -838,6 +904,35 @@ JH.noteEvent = function (state, ev) {
   state.cooldowns[ev.id] = state.eventClock;
   if (ev.once) state.flags[ev.id] = 1;
   state.lastEvent = ev.id;
+  state.recentEvents = state.recentEvents || [];
+  state.recentEvents.push(ev.id);
+  if (state.recentEvents.length > 12) state.recentEvents = state.recentEvents.slice(-12);
+};
+
+JH.rollLife = function (state, moment) {
+  if (!state || state.dead) return null;
+  var n = state.lifeSince || 0;
+  var chance = { travel: 0.52, town: 0.48, rest: 0.58, shop: 0.36, talk: 0.24, join: 0.72, errand: 0.62 }[moment] || 0.4;
+  if (n >= 3) chance = Math.max(chance, 0.88);
+  if (Math.random() > chance) {
+    state.lifeSince = n + 1;
+    return null;
+  }
+  var ctx = JH.eventContext(state, null);
+  ctx.moment = moment;
+  ctx.relax = false;
+  var ev = JH.pickEvent("life", ctx);
+  if (!ev && n >= 2) {
+    ctx.relax = true;
+    ev = JH.pickEvent("life", ctx);
+  }
+  if (!ev) {
+    state.lifeSince = n + 1;
+    return null;
+  }
+  state.lifeSince = 0;
+  JH.noteEvent(state, ev);
+  return ev;
 };
 
 JH.planCombatEvent = function (state, monster) {
@@ -1069,7 +1164,6 @@ JH.standardPractice = function (state) {
     state.potential += pot0;
     var linesW = ["你在空地上把拳脚和兵器又走了一遍。招式还粗，手脚却比昨日熟一点。", "潜能 +" + pot0 + "。"];
     noteCleanPractice(state, linesW);
-    state.mp = Math.max(0, state.mp - 6);
     state.time = (state.time + 1) % 4;
     JH.clampVitals(state);
     return { lines: linesW, potential: pot0, hpLoss: 0, bad: false };
@@ -1143,9 +1237,8 @@ JH.standardPractice = function (state) {
   state.potential += pot;
   state.contrib += 1;
   if (!bad) noteCleanPractice(state, lines);
-  state.mp = Math.max(0, state.mp - 8);
   if (["chanwu", "qingwei", "jinding", "yunhe", "biyu"].indexOf(sect) >= 0) {
-    state.mp = Math.min(JH.maxMp(state), state.mp + healAmount(state, 18));
+    state.mp = Math.min(JH.maxMp(state), state.mp + healAmount(state, 4));
   }
   if (hpLoss) state.hp = Math.max(1, state.hp - hpLoss);
   state.time = (state.time + 1) % 4;
@@ -1212,6 +1305,31 @@ function applyProc(state, battle, skill, dmg) {
   return { dmg: dmg, lines: lines };
 }
 
+JH.monsterMark = function (m) {
+  if (!m) return "可战";
+  if (m.tags.indexOf("boss") >= 0) return "头目";
+  if (m.tags.indexOf("elite") >= 0) return "机缘";
+  if (m.tags.indexOf("poison") >= 0) return "带毒";
+  if (m.tags.indexOf("cult") >= 0) return "邪气";
+  if (m.tags.indexOf("soldier") >= 0) return "甲厚";
+  if (m.tags.indexOf("bandit") >= 0) return "抢钱";
+  if (m.tags.indexOf("beast") >= 0) return m.level >= 7 ? "凶兽" : "掉皮";
+  return "可战";
+};
+
+JH.monsterTell = function (m) {
+  if (!m) return "";
+  if (m.tags.indexOf("boss") >= 0) return "这是头目。赢了，往往有一份不能两全的机缘。";
+  if (m.tags.indexOf("elite") >= 0) return "比寻常的凶。打倒它，常常能摸到一件改命的东西。";
+  if (m.tags.indexOf("poison") >= 0) return "皮薄，可伤口会发甜。别光顾着砍。";
+  if (m.tags.indexOf("cult") >= 0) return "邪气会往心里钻。身上可能有残页。";
+  if (m.tags.indexOf("soldier") >= 0) return "甲厚，打得慢。身上也许有信物。";
+  if (m.tags.indexOf("bandit") >= 0) return "他们为钱动手，也更容易掉钱和兵器。";
+  if (m.tags.indexOf("beast") >= 0 && m.level >= 7) return "凶兽。皮和骨都比野狗值钱，爪也更狠。";
+  if (m.tags.indexOf("beast") >= 0) return "野兽。钱少，多半掉皮。";
+  return "寻常对手，没有特别的花头。";
+};
+
 JH.makeBattle = function (state, monsterId) {
   var m = JH.MONSTERS[monsterId];
   var hp = Math.round(m.hp * (0.94 + Math.random() * 0.12));
@@ -1232,6 +1350,8 @@ JH.makeBattle = function (state, monsterId) {
     copper: m.copper,
     drops: m.drops,
     intro: m.intro,
+    tell: JH.monsterTell(m),
+    mark: JH.monsterMark(m),
     over: null,
     turn: 0,
     bleed: 0,
@@ -1254,7 +1374,8 @@ JH.playerStrike = function (state, battle, kind) {
   if (battle.over) return { lines: lines, ended: battle.over };
   if (state.status.poison > 0) {
     var pd = 3 + state.status.poison * 2;
-    if (itemOf(state.equip.accessory) && itemOf(state.equip.accessory).resist === "poison") pd = Math.round(pd * 0.6);
+    var poisonAcc = JH.worn ? JH.worn(state, "accessory") : itemOf(state.equip.accessory);
+    if (poisonAcc && poisonAcc.resist === "poison") pd = Math.round(pd * 0.6);
     state.hp -= pd;
     state.status.poison -= 1;
     lines.push("毒劲发作，你的气血又掉了一截。");
@@ -1272,8 +1393,10 @@ JH.playerStrike = function (state, battle, kind) {
     lines.push("蚀劲还在" + battle.name + "体内走。");
     if (battle.hp <= 0) return { lines: lines, ended: "win" };
   }
+  var calm = JH.wornEffect && JH.wornEffect(state, "calm");
   var devChance = (state.status.deviation > 0 || state.status.demon)
     ? 0.18 + (state.status.demon ? 0.12 : 0) + state.status.deviation * 0.04 : 0;
+  if (calm) devChance *= 0.45;
   if (devChance && Math.random() < devChance) {
     state.status.deviation = Math.max(0, state.status.deviation - 1);
     if (Math.random() < 0.5) {
@@ -1314,7 +1437,7 @@ JH.playerStrike = function (state, battle, kind) {
     }
   }
 
-  var weapon = itemOf(state.equip.weapon) || { atk: 2, tag: "fist", quality: "凡铁", name: "空手" };
+  var weapon = (JH.worn && JH.worn(state, "weapon")) || { atk: 2, tag: "fist", quality: "凡铁", name: "空手" };
   var qmul = JH.QUALITY_MUL[weapon.quality] || 1;
   var tagOk = true;
   if (skill && skill.weaponTags && skill.weaponTags.indexOf("any") < 0 && skill.weaponTags.indexOf(weapon.tag) < 0) tagOk = false;
@@ -1323,7 +1446,9 @@ JH.playerStrike = function (state, battle, kind) {
   if (skill && skill.cat === "qing") prof = state.prof.qing;
   var mods = buffMods(state);
   var atk = (weapon.atk * qmul + state.attrs.str * 0.75 + prof * 0.12) * JH.neiMul(state);
-  if (itemOf(state.equip.accessory) && itemOf(state.equip.accessory).atk) atk += itemOf(state.equip.accessory).atk;
+  var wornAcc = JH.worn ? JH.worn(state, "accessory") : itemOf(state.equip.accessory);
+  if (wornAcc && wornAcc.atk) atk += wornAcc.atk;
+  if (weapon.skillMul && skill) atk *= 1 + weapon.skillMul;
   if (skill) atk *= (skill.ratio || 1.15) * (1 + (skill.lv - 1) * 0.1) * (1 + Math.min(0.15, (state.skills[skill.id].exp || 0) / 400));
   else atk *= 0.92;
   atk *= 1 + mods.dmg;
@@ -1332,10 +1457,17 @@ JH.playerStrike = function (state, battle, kind) {
   if (state.swordPath === "jian" && skill && (skill.id === "xianfeng" || skill.id === "pojing")) atk *= 1.08;
   if (state.swordPath === "qi" && skill) atk *= 0.96;
   if (state.sect === "jinding" && state.status.precept > 0 && skill) atk *= 0.97;
+  var style = JH.sectStyle(state);
+  if (style && skill && style.skill) atk *= style.skill;
+  if (style && style.wounded && battle.maxHp && battle.hp < battle.maxHp * 0.55) atk *= 1 + style.wounded;
+  if (JH.wornEffect && JH.wornEffect(state, "beast") && battle.tags.indexOf("beast") >= 0) atk *= 1.2;
+  if (JH.hasTrait(state, "meng")) atk += 2;
   var gap = battle.level - state.level;
   if (gap >= 2) atk *= Math.max(0.52, 1 - (gap - 1) * 0.07);
   var hit = 0.84 + (prof - battle.agi) / 280 + (skill ? skill.lv * 0.01 : 0) + mods.hit;
   if (!tagOk) hit *= 0.7;
+  if (style && style.cleanHit && !state.status.precept) hit += style.cleanHit;
+  if (style && style.moodHit && state.status.mood >= 60) hit += 0.05;
   hit = JH.clamp(hit, 0.42, 0.96);
   var key = "atk";
   if (skill) key = skill.lv >= 6 ? "skillHigh" : "skill";
@@ -1345,7 +1477,13 @@ JH.playerStrike = function (state, battle, kind) {
     state.prof.weapon += 1;
     return { lines: lines, ended: null };
   }
-  var dmg = Math.max(1, Math.round(atk - battle.def * 0.4));
+  var defCut = battle.def * 0.4;
+  if (style && style.ignoreDef) defCut *= 1 - style.ignoreDef;
+  var dmg = Math.max(1, Math.round(atk - defCut));
+  if (style && style.burn && skill) {
+    dmg += style.burn;
+    lines.push("炽气贴着这一击烫过去。");
+  }
   if (skill && tagOk && skill.proc && Math.random() < Math.min(0.45, 0.08 + skill.lv * 0.03)) {
     var proc = applyProc(state, battle, skill, dmg);
     dmg = proc.dmg;
@@ -1356,6 +1494,18 @@ JH.playerStrike = function (state, battle, kind) {
     lines.push("剑途的险劲回了一点到你自己腕上。");
   }
   battle.hp -= dmg;
+  if (style && style.skillHp && skill) {
+    state.hp -= style.skillHp;
+    lines.push("掌力反震到自己胸口。");
+  }
+  if (skill && JH.wornEffect && JH.wornEffect(state, "skillHeal")) {
+    state.hp += 3;
+    lines.push("饮血的劲收回一点气血。");
+  }
+  if (style && style.poisonOnSkill && skill && Math.random() < style.poisonOnSkill) {
+    battle.poison = (battle.poison || 0) + 2;
+    lines.push("蚀劲沾上了" + battle.name + "的伤口。");
+  }
   var book = state.sect && JH.SECTS[state.sect] ? JH.SECTS[state.sect].logs : JH.WANDER_LOGS;
   var mainLine = combatLine(state, (key === "skillHigh" && !(book.skillHigh || []).length) ? "skill" : key, battle.name);
   if (lines.length && lines[0].indexOf("兵刃不合") === 0) lines.splice(1, 0, mainLine);
@@ -1378,9 +1528,18 @@ JH.playerStrike = function (state, battle, kind) {
 JH.enemyStrike = function (state, battle) {
   var lines = [];
   if (battle.over || battle.hp <= 0) return { lines: lines, ended: battle.over };
-  var agi = state.attrs.agi - (state.status.cold || 0) * 2;
+  var wornAgi = 0;
+  if (JH.worn) {
+    ["weapon", "armor", "accessory"].forEach(function (slot) {
+      var piece = JH.worn(state, slot);
+      if (piece && piece.agi) wornAgi += piece.agi;
+    });
+  }
+  var agi = state.attrs.agi + wornAgi - (state.status.cold || 0) * 2;
   var mods = buffMods(state);
   var dodge = (agi + state.prof.qing * 0.35 - battle.agi) / 140 + mods.dodge;
+  var styleTaken = JH.sectStyle(state);
+  if (styleTaken && styleTaken.dodge) dodge += styleTaken.dodge;
   var cap = 0.12 + JH.internalLevel(state) * 0.025 + state.prof.qing / 800;
   dodge = JH.clamp(dodge, 0.03, cap);
   if (Math.random() < dodge) {
@@ -1388,16 +1547,31 @@ JH.enemyStrike = function (state, battle) {
     state.prof.qing += 1;
     return { lines: lines, ended: null };
   }
-  var armor = itemOf(state.equip.armor);
+  var armor = JH.worn ? JH.worn(state, "armor") : itemOf(state.equip.armor);
   var def = ((armor && armor.def) || 0) + state.attrs.con * 0.32;
+  if (JH.hasTrait(state, "hou")) def += 3;
   var dmg = battle.atk + battle.level * 0.8 - def;
   var gap = battle.level - state.level;
   if (gap >= 2) dmg *= 1 + (gap - 1) * 0.11;
   if (gap <= -2) dmg *= Math.max(0.72, 1 + gap * 0.04);
   if (battle.shift) { dmg *= 1 - battle.shift; battle.shift = 0; }
   dmg = Math.max(1, Math.round(dmg * (0.88 + Math.random() * 0.24)));
+  if (styleTaken && styleTaken.taken) dmg = Math.max(1, Math.round(dmg * styleTaken.taken));
+  if (styleTaken && styleTaken.coldHurt && state.status.cold) dmg += 2;
   state.hp -= dmg;
   lines.push(combatLine(state, "hurt", battle.name));
+  if (styleTaken && styleTaken.healOnHurt) {
+    state.hp += styleTaken.healOnHurt;
+    lines.push("金身挡住一截，你收回一点气血。");
+  }
+  if (JH.wornEffect && JH.wornEffect(state, "hurtHeal")) {
+    state.hp += 3;
+    lines.push("回春的衣料把伤托住了一点。");
+  }
+  if (styleTaken && styleTaken.mpOnHit) {
+    state.mp = Math.min(JH.maxMp(state), state.mp + styleTaken.mpOnHit);
+    lines.push("来劲被你卸开，内息倒回来一点。");
+  }
   if (battle.tags.indexOf("poison") >= 0 && Math.random() < 0.3) {
     state.status.poison += 1;
     lines.push("你觉得伤口发甜，像是中了毒。");
@@ -1441,6 +1615,10 @@ JH.finishVictory = function (state, battle) {
   endCommon(state);
   var exp = battle.exp;
   var copper = randBetween(battle.copper[0], battle.copper[1]);
+  var styleWin = JH.sectStyle(state);
+  if (styleWin && styleWin.beastExp && battle.tags.indexOf("beast") >= 0) exp = Math.round(exp * styleWin.beastExp);
+  if (styleWin && styleWin.humanCopper && battle.tags.indexOf("human") >= 0) copper = Math.round(copper * styleWin.humanCopper);
+  if (JH.hasTrait(state, "tan")) copper += 8;
   var potential = Math.max(1, Math.round(battle.level / 3));
   state.copper += copper;
   state.potential += potential;
@@ -1448,12 +1626,25 @@ JH.finishVictory = function (state, battle) {
   state.kills[battle.monsterId] = (state.kills[battle.monsterId] || 0) + 1;
   tickTaskKill(state, battle.monsterId);
   state.prof.weapon += 1;
+  if (JH.hasTrait(state, "yao")) state.hp += 6;
+  var freedDrill = false;
+  if ((state.drills | 0) > 0) {
+    state.drills -= 1;
+    freedDrill = true;
+  }
   var levelLines = gainExp(state, exp);
   var drops = rollDrops(state, battle);
   drops.forEach(function (id) { JH.addItem(state, id, 1); });
+  var gearDrop = JH.rollCombatGear ? JH.rollCombatGear(state, battle) : null;
+  var gearUid = null;
   var lines = [battle.name + "倒地不起。你收势而立，气息还没平。"];
   lines.push("经验 " + exp + "，潜能 " + potential + "，铜钱 " + copper + "。");
   if (drops.length) lines.push("获得：" + drops.map(function (id) { return JH.ITEMS[id].name; }).join("、") + "。");
+  if (gearDrop) {
+    gearUid = JH.addItem(state, gearDrop.base, 1, gearDrop);
+    lines.push("地上还有一件" + JH.gearName({ id: gearDrop.base, gear: gearDrop }) + "。");
+  }
+  if (freedDrill) lines.push("这一场把压着的气散开了一点，你又能坐一回。");
   lines = lines.concat(levelLines);
   if (state.pendingTrial && JH.JOIN[state.pendingTrial] && JH.JOIN[state.pendingTrial].trial === battle.monsterId) {
     state.trials[state.pendingTrial] = true;
@@ -1461,9 +1652,59 @@ JH.finishVictory = function (state, battle) {
     state.pendingTrial = null;
   }
   JH.pushLog(state, "你胜过了" + battle.name + "。");
-  var result = { lines: lines, drops: drops, exp: exp, copper: copper, potential: potential };
+  var spike = JH.rollSpike(state, battle);
+  var result = { lines: lines, drops: drops, exp: exp, copper: copper, potential: potential, spike: spike, gear: gearUid };
   battle.rewardCache = result;
   return result;
+};
+
+JH.starterOffers = function () {
+  return [
+    { kind: "item", id: "dan", name: "续命丹", line: "重伤时拉回一口气。这一世先保命。" },
+    { kind: "item", id: "jade", name: "养气玉", line: "内力上限更高，坐得更久。" },
+    { kind: "trait", id: "meng", name: "手沉", line: "攻击 +2。这一世都在。" }
+  ];
+};
+
+JH.rollSpike = function (state, battle) {
+  var tags = battle.tags || [];
+  var elite = tags.indexOf("elite") >= 0 || tags.indexOf("boss") >= 0;
+  if (!elite && (state.wins % 3) !== 0) return null;
+  var opts = [];
+  ["meng", "hou", "qing", "yao", "tan"].forEach(function (id) {
+    if (JH.hasTrait(state, id)) return;
+    opts.push({ kind: "trait", id: id, name: JH.TRAITS[id].name, line: JH.TRAITS[id].line });
+  });
+  var gear = "dan";
+  if (state.sect === "yunyou") gear = "staff-bamboo";
+  else if (state.sect === "chanwu") gear = "staff-wood";
+  else if (state.sect === "jianyue" || state.sect === "jinding" || state.sect === "youling") gear = "sword-qing";
+  else if (state.sect === "duzhao") gear = "gloves-poison";
+  else if (state.sect === "liehuo") gear = "blade-fire";
+  else if (state.sect === "biyu") gear = "xiao-bi";
+  [gear, elite ? "pill" : "page", "liao"].forEach(function (id) {
+    if (!JH.ITEMS[id]) return;
+    opts.push({ kind: "item", id: id, name: JH.ITEMS[id].name, line: JH.itemUseLine(JH.ITEMS[id]) });
+  });
+  for (var i = opts.length - 1; i > 0; i--) {
+    var j = rand(i + 1);
+    var tmp = opts[i];
+    opts[i] = opts[j];
+    opts[j] = tmp;
+  }
+  return opts.slice(0, 3);
+};
+
+JH.applyOffer = function (state, offer) {
+  if (!offer) return { ok: false, text: "没有这份机缘。" };
+  if (offer.kind === "trait") {
+    state.traits = state.traits || [];
+    if (state.traits.indexOf(offer.id) < 0) state.traits.push(offer.id);
+    if (offer.id === "qing") state.attrs.agi += 2;
+  } else if (offer.kind === "item" && JH.ITEMS[offer.id]) {
+    JH.addItem(state, offer.id, 1);
+  }
+  return { ok: true, text: "你收下了" + offer.name + "。" };
 };
 
 JH.defeat = function (state, battle) {
@@ -1483,6 +1724,10 @@ JH.npcView = function (state, id) {
     var text = sectg.name + "的门槛：" + req.blurb + (check.ok ? "你已经够格。" : "眼下还差：" + check.missing.join("；") + "。");
     return { title: "守门人", text: text, actions: [] };
   }
+  if (JH.peopleView) {
+    var person = JH.peopleView(state, id);
+    if (person) return person;
+  }
   var npc = JH.NPCS[id];
   if (!npc) return { title: "路人", text: "对方看了你一眼。", actions: [] };
   if (npc.role === "rumor") {
@@ -1497,6 +1742,10 @@ JH.npcView = function (state, id) {
     else if (stoneSeen && stoneSeen.status === "active") lineV = "伤兵朝北努了努嘴：「石室就在废垒北面。墙上有字。人可以看，东西他不让拿。统领还在上头，硬闯会疼。」";
     else if ((borderSeen && borderSeen.status === "done") || sawPlate) lineV = "伤兵拍了拍残甲：「再往北，禁地和石室抢的是同一套残页。统领还在，硬闯会疼。石室的字，看一眼也许还活得成。」";
     else lineV = "伤兵摇头：「废壑的风你都没闻过，就别问石室。」";
+    if (state.tasks && state.tasks.oath && state.tasks.oath.status === "active") {
+      state.flags["oath-told"] = 1;
+      lineV += "你把赫连朔的话带到了。他坐了很久，没问你站哪一边。";
+    }
     return { title: "伤兵", text: lineV, actions: [] };
   }
   if (npc.role === "talk") {
@@ -1617,6 +1866,10 @@ JH.newGame = function (opts) {
     practiceCount: 0,
     fights: 0,
     kills: {},
+    drills: 0,
+    traits: [],
+    recentEvents: [],
+    lifeSince: 0,
     status: { injury: 0, poison: 0, cold: 0, deviation: 0, demon: false, mood: 55, precept: 0 },
     buffs: [],
     tasks: {},
@@ -1670,13 +1923,29 @@ JH.normalize = function (raw) {
   state.bag.forEach(function (x) { x.qty = JH.clamp(x.qty | 0, 1, 99); });
   state.equip = Object.assign({ weapon: null, armor: null, accessory: null }, state.equip || {});
   ["weapon", "armor", "accessory"].forEach(function (slot) {
-    if (state.equip[slot] && JH.itemQty(state, state.equip[slot]) <= 0) state.equip[slot] = null;
+    var ref = state.equip[slot];
+    if (!ref) return;
+    var row = JH.rowByRef ? JH.rowByRef(state, ref) : null;
+    if (!row && JH.itemQty(state, ref) <= 0) state.equip[slot] = null;
   });
   state.status = Object.assign({ injury: 0, poison: 0, cold: 0, deviation: 0, demon: false, mood: 55, precept: 0 }, state.status || {});
   state.buffs = Array.isArray(state.buffs) ? state.buffs : [];
   state.flags = state.flags && typeof state.flags === "object" ? state.flags : {};
   state.cooldowns = state.cooldowns && typeof state.cooldowns === "object" ? state.cooldowns : {};
   state.tasks = state.tasks && typeof state.tasks === "object" ? state.tasks : {};
+  state.drills = JH.clamp(state.drills | 0, 0, JH.DRILL_CAP || 4);
+  state.traits = Array.isArray(state.traits) ? state.traits.filter(function (id) { return JH.TRAITS && JH.TRAITS[id]; }) : [];
+  state.recentEvents = Array.isArray(state.recentEvents) ? state.recentEvents.slice(-12) : [];
+  state.lifeSince = Math.max(0, state.lifeSince | 0);
+  state.bag.forEach(function (row) {
+    if (!row.gear || typeof row.gear !== "object") { delete row.gear; return; }
+    if (!row.gear.uid || !JH.RARITY || !JH.RARITY[row.gear.rarity]) { delete row.gear; return; }
+    row.qty = 1;
+    row.gear.affixes = Array.isArray(row.gear.affixes) ? row.gear.affixes.filter(function (a) {
+      return a && JH.AFFIXES && JH.AFFIXES[a.k] && typeof a.n === "number";
+    }) : [];
+    if (row.gear.unique && (!JH.UNIQUES || !JH.UNIQUES[row.gear.unique])) row.gear.unique = null;
+  });
   state.kills = state.kills && typeof state.kills === "object" ? state.kills : {};
   state.log = Array.isArray(state.log) ? state.log.slice(-12) : [];
   if (!placeOf(state.place)) state.place = "town";

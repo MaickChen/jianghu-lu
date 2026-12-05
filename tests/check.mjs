@@ -11,10 +11,13 @@ const files = [
   "js/data-sects.js",
   "js/data-items.js",
   "js/item-art.js",
+  "js/loot.js",
+  "js/data-people.js",
   "js/data-monsters.js",
   "js/data-places.js",
   "js/data-events-combat.js",
   "js/data-events-practice.js",
+  "js/data-events-road.js",
   "js/engine.js",
   "js/storage.js",
   "js/net.js"
@@ -60,15 +63,20 @@ contract.endpoints.forEach((ep, i) => {
   assert(ep.id === js.id && ep.method === js.method && ep.path === js.path, "endpoint " + ep.id);
 });
 
-const forbidden = ["少林", "武当", "华山", "丐帮", "古墓", "星宿", "明教", "桃花岛", "逍遥", "峨眉", "降龙十八掌", "独孤九剑", "乾坤大挪移", "北冥神功"];
+const forbidden = ["少林", "武当", "华山", "丐帮", "古墓", "星宿", "明教", "桃花岛", "逍遥", "峨眉", "降龙十八掌", "独孤九剑", "乾坤大挪移", "北冥神功", "乔峰", "萧峰", "段誉", "虚竹", "慕容复", "王语嫣", "阿朱", "阿紫", "游坦之", "鸠摩智", "张无忌", "赵敏", "周芷若", "小昭", "殷离", "谢逊", "张三丰", "灭绝师太", "杨逍", "范遥", "黛绮丝", "倚天剑", "屠龙刀"];
 const blob = files.map((f) => fs.readFileSync(path.join(root, f), "utf8")).join("\n") + fs.readFileSync(path.join(root, "js/ui.js"), "utf8");
 forbidden.forEach((w) => assert(!blob.includes(w), "forbidden " + w));
 
 assert(JH.SECT_ORDER.length === 10, "10 sects");
 const combat = JH.EVENTS.filter((e) => e.pool === "combat");
 const practice = JH.EVENTS.filter((e) => e.pool === "practice");
+const life = JH.EVENTS.filter((e) => e.pool === "life");
 assert(combat.length >= 30, "combat events " + combat.length);
 assert(practice.length >= 25, "practice events " + practice.length);
+assert(life.length >= 12, "life events " + life.length);
+const moments = new Set();
+life.forEach((e) => (e.when || []).forEach((m) => moments.add(m)));
+["travel", "town", "rest", "shop", "talk", "join", "errand"].forEach((m) => assert(moments.has(m), "life moment " + m));
 const ids = new Set();
 JH.EVENTS.forEach((e) => {
   assert(!ids.has(e.id), "dup " + e.id);
@@ -315,6 +323,73 @@ assert(JH.joinCheck(wanderer, "yunyou").ok, "yunyou opens");
 assert(!JH.joinCheck(wanderer, "jianyue").ok, "sword sect still locked");
 assert(JH.joinSect(wanderer, "yunyou").ok && wanderer.sect === "yunyou", "join yunyou");
 assert(!JH.joinCheck(wanderer, "chanwu").ok, "second sect stricter");
+const sit = JH.newGame({ name: "坐", gender: "male" });
+sit.mp = 80;
+assert(JH.beginDrill(sit).ok && sit.drills === 1, "drill starts");
+assert(JH.beginDrill(sit).ok && JH.beginDrill(sit).ok && JH.beginDrill(sit).ok, "four drills");
+assert(!JH.beginDrill(sit).ok && sit.drills === 4, "fifth drill blocked");
+sit.mp = 3;
+sit.drills = 0;
+assert(!JH.beginDrill(sit).ok, "low mp blocks drill");
+sit.mp = 40;
+sit.copper = 20;
+sit.drills = 4;
+assert(JH.rest(sit).ok && sit.drills === 0, "rest restores drills");
+sit.drills = 2;
+const drillBattle = { name: "野狗", monsterId: "dog", level: 1, exp: 4, copper: [1, 2], tags: ["beast"], drops: [], hp: 0, maxHp: 8 };
+JH.finishVictory(sit, drillBattle);
+assert(sit.drills === 1, "win refunds one drill");
+
+const palm = JH.newGame({ name: "掌", gender: "male", sect: "yunyou", forceJoin: true });
+const monk = JH.newGame({ name: "僧", gender: "male", sect: "chanwu", forceJoin: true });
+assert(JH.sectStyle(palm).name !== JH.sectStyle(monk).name, "sect styles differ");
+assert(JH.sectStyle(palm).skill > 1 && JH.sectStyle(monk).taken < 1, "palm hits harder, monk takes less");
+
+const person = JH.newGame({ name: "人", gender: "female" });
+const lady = JH.npcView(person, "liushuang");
+const border = JH.npcView(person, "helianshuo");
+assert(lady && lady.title === "柳听霜" && lady.text.length > 20, "lady talk");
+assert(border && border.title === "赫连朔" && border.text.length > 20, "border brother talk");
+
+const rnd = sandbox.Math.random;
+sandbox.Math.random = () => 0.01;
+const road = JH.newGame({ name: "路", gender: "male" });
+road.place = "road";
+road.lifeSince = 3;
+const lifeEv = JH.rollLife(road, "travel");
+assert(lifeEv && lifeEv.pool === "life" && lifeEv.title !== "门外有人求助", "road event");
+assert(!lifeEv.when || lifeEv.when.indexOf("travel") >= 0, "travel moment");
+const again = JH.rollLife(road, "travel");
+assert(!again || again.id !== lifeEv.id, "recent event blocked");
+sandbox.Math.random = rnd;
+
+const oldGear = JH.newGame({ name: "旧", gender: "male" });
+oldGear.bag.push({ id: "sword-qing", qty: 1 });
+const kept = JH.normalize(JSON.parse(JSON.stringify(oldGear)));
+assert(kept.ok, "old save loads");
+const beforeAtk = JH.attackPower(kept.state);
+assert(JH.equipItem(kept.state, "sword-qing").ok, "old sword equips");
+assert(JH.attackPower(kept.state) !== beforeAtk || JH.worn(kept.state, "weapon").id === "sword-qing", "old sword is worn");
+
+const named = JH.newGame({ name: "名", gender: "male" });
+JH.addItem(named, "blade-iron", 1, { uid: "g-liefeng", rarity: "ming", affixes: [{ k: "atk", n: 2 }], unique: "liefeng" });
+const namedRow = named.bag[named.bag.length - 1];
+assert(JH.gearName(namedRow) === "裂风刀", "unique name");
+assert(JH.gearLine(namedRow).indexOf("打兽") >= 0 && JH.gearLine(namedRow).indexOf("攻击") >= 0, "unique line");
+assert(JH.equipItem(named, "g-liefeng").ok && JH.wornEffect(named, "beast"), "unique effect equips");
+
+const rolled = JH.newGame({ name: "掉", gender: "male" });
+rolled.place = "road";
+let gearUid = null;
+for (let i = 0; i < 12 && !gearUid; i++) {
+  const res = JH.finishVictory(rolled, { name: "山野狼", monsterId: "wolf", level: 4, exp: 6, copper: [2, 4], tags: ["beast", "elite"], drops: [], hp: 0, maxHp: 20 });
+  gearUid = res.gear;
+}
+assert(gearUid, "combat drops gear");
+const gearRow = JH.rowByRef(rolled, gearUid);
+assert(gearRow && gearRow.gear && JH.RARITY[gearRow.gear.rarity], "rarity present");
+assert(JH.gearLine(gearRow).length > 8, "affix line");
+
 JH.markDeath(wanderer, "野狗");
 const deadLoad = JH.normalize({ state: JSON.parse(JSON.stringify(wanderer)) });
 assert(deadLoad.ok && deadLoad.state.dead && deadLoad.state.hp === 0, "death is not a revive");

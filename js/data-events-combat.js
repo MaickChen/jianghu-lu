@@ -624,6 +624,49 @@ JH.EVENTS = JH.EVENTS || [];
   });
 
   C({
+    id: "c-border-brother", phase: ["before"], placeTags: ["road", "waste"], weight: 4, cooldown: 6,
+    title: "有人喊你让开",
+    text: ["赫连朔的声音从槐树后面出来，又低又急。", "「这一下别硬接。他要的不是你的命，是你脚下那块地。」", "你听他的，还是当没听见。"],
+    choices: [
+      { id: "yield", label: "侧开一步", outcomes: [
+        O(100, ["你让开半步。{foe}的势砸在空处，赫连朔没再出声。"], { enemyHp: -10, prof: { qing: 2 } })
+      ]},
+      { id: "stand", label: "就站在这儿", outcomes: [
+        O(100, ["你不让。{foe}的劲实打实撞上来，你也看清了它怎么发力。"], { hp: -12, prof: { fist: 2 }, potential: 3 })
+      ]}
+    ]
+  });
+
+  C({
+    id: "c-sweet", phase: ["before", "mid"], placeTags: ["water", "forbid"], weight: 3, cooldown: 6,
+    title: "她递来一小瓶",
+    text: ["苏青萝不知什么时候站到了战圈边上。", "她手里一支小瓶，笑着说：抹在刃上，这一架会短很多。", "瓶子里是什么，她不解释。"],
+    choices: [
+      { id: "take", label: "抹上", outcomes: [
+        O(60, ["刃上一凉。{foe}的动作很快就滞了。她看着你，像在看一件已经属于她的东西。"], { enemyHp: -18, rep: -1 }),
+        O(40, ["你抹得太急，自己的指节先麻了。她低低地笑了一声。"], { hp: -8, poison: 1, enemyHp: -8 })
+      ]},
+      { id: "no", label: "不用", outcomes: [
+        O(100, ["你把瓶子推回去。她也不恼，只说下次还在。"], { potential: 3, rep: 1 })
+      ]}
+    ]
+  });
+
+  C({
+    id: "c-purse", once: true, phase: ["mid"], weight: 3, cooldown: 2,
+    title: "一只钱袋飞进来",
+    text: ["一只绣得很新的钱袋从战圈外扔进来，砸在{foe}脚边。", "江小闲在外面喊：给你的！我不会打架！", "捡钱，还是当它不存在。"],
+    choices: [
+      { id: "grab", label: "先把钱袋踢开", outcomes: [
+        O(100, ["你把钱袋踢到自己身后。{foe}为了那一点铜钱分了神。"], { enemyHp: -12, copper: 18 })
+      ]},
+      { id: "ignore", label: "别拿陌生人的钱", outcomes: [
+        O(100, ["你没看那只袋子。江小闲在外面哎呀了一声，没再扔第二次。"], { potential: 4, rep: 1 })
+      ]}
+    ]
+  });
+
+  C({
     id: "c-ravine-wind", phase: ["before", "mid"], placeTags: ["ravine", "waste", "fort"], weight: 3, cooldown: 4,
     title: "壑风",
     text: ["风从废壑底下翻上来，带着铁锈和干骨的味道。", "{foe}被风一吹，脚步顿了顿。", "风里有一片甲叶在跳，像是从旧甲上吹下来的。"],

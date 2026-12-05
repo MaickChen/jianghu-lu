@@ -168,6 +168,12 @@ img { display: block; max-width: 100%; }
 .tag.mute { color: var(--ink-3); border-color: var(--line-strong); }
 .tag.ok { color: var(--ok); border-color: rgba(44, 90, 60, 0.35); }
 .tag.gold { color: var(--gold); border-color: rgba(138, 106, 50, 0.4); }
+.rar-ling { color: #2f6f78; border-color: rgba(47, 111, 120, 0.45); }
+.rar-zhen { color: #8a6a32; border-color: rgba(138, 106, 50, 0.5); }
+.rar-ming { color: #9b2d20; border-color: rgba(155, 45, 32, 0.5); }
+.loot-chip.rar-ling { border-color: rgba(47, 111, 120, 0.55); }
+.loot-chip.rar-zhen { border-color: rgba(138, 106, 50, 0.6); }
+.loot-chip.rar-ming { border-color: rgba(155, 45, 32, 0.6); }
 .portrait-panel { text-align: center; }
 .portrait-frame { position: relative; display: inline-block; }
 .portrait-frame img { height: 100px; width: auto; }

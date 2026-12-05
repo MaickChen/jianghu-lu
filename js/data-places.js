@@ -54,6 +54,8 @@ JH.PLACES = {
       JH.SECT_ORDER.forEach(function (id) {
         rows.push({ kind: "gate", id: id, name: JH.SECTS[id].name, tag: "山门" });
       });
+      rows.push(npc("guqingheng", "顾清衡", "剑"));
+      rows.push(npc("xuanzheng", "玄正", "名门"));
       return rows;
     }
   },
@@ -83,6 +85,8 @@ JH.PLACES = {
     ],
     nearby: [
       npc("rumor", "茶棚传闻", "听听"),
+      npc("liushuang", "柳听霜", "官家"),
+      npc("jiangxian", "江小闲", "贵介"),
       npc("yaopu", "药铺掌柜", "买卖"),
       npc("smith", "铁匠", "买卖"),
       npc("inn", "客栈伙计", "歇脚")
@@ -98,7 +102,7 @@ JH.PLACES = {
       { dir: "东", to: "forest", label: "黑风林" },
       { dir: "北", to: "slope", label: "官道北坡" }
     ],
-    nearby: [enemy("dog", "可挑战"), enemy("wolf"), explore()],
+    nearby: [npc("helianshuo", "赫连朔", "边关"), enemy("dog", "可挑战"), enemy("wolf"), explore()],
     encounters: ["dog", "wolf", "bandit"],
     night: "hungry-wolf",
     find: ["cao", "pelt", "yao"]
@@ -126,7 +130,7 @@ JH.PLACES = {
       { dir: "南", to: "road", label: "官道" },
       { dir: "西", to: "woods", label: "苍莽林" }
     ],
-    nearby: [enemy("bandit"), npc("merchant", "赶路商人", "路人"), explore()],
+    nearby: [npc("jingci", "静慈", "师太"), enemy("bandit"), npc("merchant", "赶路商人", "路人"), explore()],
     encounters: ["bandit", "dog"],
     night: "bandit-boss",
     find: ["sand", "yao"]
@@ -142,7 +146,7 @@ JH.PLACES = {
       { dir: "西", to: "valley", label: "清溪河谷" },
       { dir: "北", to: "temple", label: "林中破庙" }
     ],
-    nearby: [enemy("tiger", "凶险"), enemy("green-blade"), explore()],
+    nearby: [npc("luchenzhou", "陆沉舟", "前辈"), enemy("tiger", "凶险"), enemy("green-blade"), explore()],
     encounters: ["tiger", "green-blade", "bandit-boss"],
     find: ["bone", "cao", "sand"]
   },
@@ -155,7 +159,7 @@ JH.PLACES = {
       { dir: "东", to: "woods", label: "苍莽林" },
       { dir: "北", to: "ferry", label: "北渡" }
     ],
-    nearby: [site("reed", "芦苇药荡"), enemy("snake"), enemy("pirate"), npc("herb", "采药人", "求助"), explore()],
+    nearby: [npc("suqingluo", "苏青萝", "毒"), site("reed", "芦苇药荡"), enemy("snake"), enemy("pirate"), npc("herb", "采药人", "求助"), explore()],
     encounters: ["snake", "pirate"],
     find: ["cao", "poisonbag", "yao"]
   },
@@ -165,7 +169,7 @@ JH.PLACES = {
     desc: "庙里的神像已经看不出脸。香灰是冷的，檐下却常有生人的脚印。",
     tags: ["wild", "ruin", "mid"], danger: 1, rec: "小成",
     exits: [{ dir: "南", to: "woods", label: "苍莽林" }],
-    nearby: [enemy("cult-scout"), npc("keeper", "破庙看守", "路人"), explore()],
+    nearby: [npc("huichen", "慧尘", "和尚"), enemy("cult-scout"), npc("keeper", "破庙看守", "路人"), explore()],
     encounters: ["cult-scout", "green-blade"],
     find: ["page", "xiang", "sand"]
   },
@@ -193,7 +197,7 @@ JH.PLACES = {
       { dir: "东北", to: "ravine", label: "废壑" },
       { dir: "西", to: "forbid", label: "禁地外围" }
     ],
-    nearby: [site("wall", "断墙箭垛"), enemy("waste-wolf"), enemy("rider"), explore()],
+    nearby: [npc("helianshuo", "赫连朔", "边关"), site("wall", "断墙箭垛"), enemy("waste-wolf"), enemy("rider"), explore()],
     encounters: ["waste-wolf", "rider"],
     night: "waste-wolf",
     find: ["bone", "sand", "yao"]
@@ -221,7 +225,7 @@ JH.PLACES = {
       { dir: "东", to: "waste", label: "荒原" },
       { dir: "北", to: "sanctum", label: "九玄石室" }
     ],
-    nearby: [site("forbid-stone", "禁制残石"), enemy("cultist"), enemy("guard"), explore()],
+    nearby: [npc("yanzhao", "炎昭", "火"), npc("mingshu", "明姝", "圣女"), site("forbid-stone", "禁制残石"), enemy("cultist"), enemy("guard"), explore()],
     encounters: ["cultist", "guard"],
     find: ["page", "blood", "xiang"]
   },

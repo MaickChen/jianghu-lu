@@ -101,6 +101,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
     }).join("");
     var rows = JH.nearbyOf(state).map(function (n) {
       var tag = n.tag;
+      if (n.kind === "enemy" && JH.MONSTERS[n.monster]) tag = JH.monsterMark(JH.MONSTERS[n.monster]);
       if (n.kind === "site" && state.flags["site:" + n.id]) tag = "已看过";
       var tagClass = n.kind === "enemy" ? "tag" : "tag mute";
       if (tag === "凶险" || tag === "头目" || tag === "夜行") tagClass = "tag";
@@ -147,13 +148,15 @@ var JH = globalThis.JH || (globalThis.JH = {});
       return JH.SKILLS[id].name + " " + JH.layerName(state.skills[id].lv);
     }).join(" · ");
     var slots = [["武器", "weapon"], ["防具", "armor"], ["饰品", "accessory"]].map(function (pair) {
-      var id = state.equip[pair[1]];
-      var meta = id && JH.ITEMS[id];
-      var mark = meta ? JH.itemIcon(id) : "<span class=\"empty-ico\"></span>";
-      var name = meta ? meta.name : "未佩戴";
-      var use = meta ? JH.itemUseLine(meta) : "这一格还空着。";
+      var ref = state.equip[pair[1]];
+      var row = ref && JH.rowByRef ? JH.rowByRef(state, ref) : null;
+      var meta = row ? JH.ITEMS[row.id] : (ref && JH.ITEMS[ref]);
+      var mark = meta ? JH.itemIcon(meta.id || row.id) : "<span class=\"empty-ico\"></span>";
+      var name = meta ? (JH.gearName ? JH.gearName(row || { id: meta.id }) : meta.name) : "未佩戴";
+      var use = meta ? (row && row.gear && JH.gearLine ? JH.gearLine(row) : JH.itemUseLine(meta)) : "这一格还空着。";
+      var rar = row && row.gear && JH.RARITY[row.gear.rarity] ? JH.RARITY[row.gear.rarity].cls : "";
       return "<button class=\"slot\" type=\"button\" data-slot=\"" + pair[1] + "\">" + mark +
-        "<span class=\"slot-copy\"><span class=\"k\">" + pair[0] + "</span><span class=\"name" + (meta ? "" : " empty") + "\">" + esc(name) + "</span><span class=\"sub\">" + esc(use) + "</span></span></button>";
+        "<span class=\"slot-copy\"><span class=\"k\">" + pair[0] + "</span><span class=\"name " + rar + (meta ? "" : " empty") + "\">" + esc(name) + "</span><span class=\"sub\">" + esc(use) + "</span></span></button>";
     }).join("");
     $("screen-char").innerHTML =
       "<div class=\"portrait-panel\"><div class=\"portrait-frame\">" +
@@ -169,6 +172,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
       "<div class=\"vitals\"><span>潜能 " + state.potential + "</span><span>铜钱 " + state.copper + "</span></div>" +
       "<div class=\"mini-skills\">拳脚 " + state.prof.fist + " · 兵器 " + state.prof.weapon + " · 轻功 " + state.prof.qing + " · 内功 " + state.prof.nei + "</div>" +
       "<div class=\"mini-skills\">" + esc(skills) + "</div>" +
+      ((state.traits || []).length ? "<div class=\"mini-skills\">这一世 · " + esc((state.traits || []).map(function (id) { return JH.TRAITS[id] ? JH.TRAITS[id].name : ""; }).filter(Boolean).join(" · ")) + "</div>" : "") +
       "<div class=\"section-label\">装 备</div><div class=\"slots\">" + slots + "</div>" +
       "<div class=\"save-box\"><p>进度会自动保存在本机</p>" +
       "<div class=\"btn-row\"><button class=\"btn btn-ghost\" type=\"button\" id=\"btn-export\">导出存档</button><button class=\"btn btn-ghost\" type=\"button\" id=\"btn-import\">导入存档</button></div>" +
@@ -180,12 +184,16 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var rows = state.bag.map(function (it) {
       var meta = JH.ITEMS[it.id];
       if (!meta || it.qty <= 0) return "";
-      var equipped = state.equip.weapon === it.id || state.equip.armor === it.id || state.equip.accessory === it.id;
+      var ref = (it.gear && it.gear.uid) || it.id;
+      var equipped = state.equip.weapon === ref || state.equip.armor === ref || state.equip.accessory === ref;
       var qty = it.qty > 1 ? " ×" + it.qty : "";
-      var q = meta.quality ? "<span class=\"tag gold\">" + esc(meta.quality) + "</span>" : "";
+      var name = JH.gearName ? JH.gearName(it) : meta.name;
+      var line = it.gear && JH.gearLine ? JH.gearLine(it) : JH.itemUseLine(meta);
+      var rar = it.gear && JH.RARITY[it.gear.rarity];
+      var q = rar && rar.name !== "凡品" ? "<span class=\"tag " + rar.cls + "\">" + esc(rar.name) + "</span>" : (meta.quality ? "<span class=\"tag gold\">" + esc(meta.quality) + "</span>" : "");
       var tag = equipped ? "<span class=\"tag ok\">已装备</span>" : q;
-      return "<button class=\"row\" type=\"button\" data-item=\"" + it.id + "\">" + JH.itemIcon(it.id) +
-        "<span class=\"item-copy\"><span class=\"name\">" + esc(meta.name) + qty + "</span><div class=\"sub\">" + esc(JH.itemUseLine(meta)) + "</div></span>" + tag + "</button>";
+      return "<button class=\"row\" type=\"button\" data-item=\"" + esc(ref) + "\">" + JH.itemIcon(it.id) +
+        "<span class=\"item-copy\"><span class=\"name " + (rar ? rar.cls : "") + "\">" + esc(name) + qty + "</span><div class=\"sub\">" + esc(line) + "</div></span>" + tag + "</button>";
     }).join("");
     $("screen-bag").innerHTML = "<div class=\"nums\"><span>铜钱 " + state.copper + " 文</span><span>" + state.bag.length + " 种</span></div><div class=\"list\" style=\"margin-top:10px\">" + (rows || "<p class=\"hint\">行囊空空。</p>") + "</div>";
   }
@@ -195,8 +203,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
       $("screen-sect").innerHTML =
         "<div class=\"who\" style=\"text-align:left\"><h2>散人</h2><p>尚未拜师。拳脚、兵器、轻功、内功都可以在这里空练。</p></div>" +
         "<div class=\"nums\"><span>拳脚 " + state.prof.fist + "</span><span>兵器 " + state.prof.weapon + "</span><span>轻功 " + state.prof.qing + "</span><span>内功 " + state.prof.nei + "</span></div>" +
-        "<div class=\"btn-row\"><button class=\"btn btn-ink\" type=\"button\" id=\"btn-train\">演练</button></div>" +
-        "<p class=\"hint\">空练长的是基本功和潜能，不传门派绝学。</p>" +
+        drillMarkup("演练") +
+        "<p class=\"hint\">空练长的是基本功和潜能，不传门派绝学。一日只坐四回。</p>" +
         "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-joinlist\">查看拜师门槛</button></div>" +
         "<p class=\"hint\">镇北山道上可以一扇门一扇门地去看。不够格，就只是被回绝。</p>";
       return;
@@ -234,8 +242,9 @@ var JH = globalThis.JH || (globalThis.JH = {});
     $("screen-sect").innerHTML =
       "<div class=\"who\" style=\"text-align:left\"><h2>" + esc(sect.name) + "</h2><p>师父 " + esc(sect.master) + " · " + esc(sect.riskNote) + "</p></div>" +
       "<div class=\"nums\"><span>声望 " + state.rep + "</span><span>贡献 " + state.contrib + "</span><span>潜能 " + state.potential + "</span></div>" +
-      "<div class=\"btn-row\"><button class=\"btn btn-ink\" type=\"button\" id=\"btn-train\">" + esc(sect.practice) + "</button></div>" +
+      drillMarkup(sect.practice) +
       "<p class=\"hint\">" + esc(sect.practiceHint) + "</p>" +
+      (JH.sectStyle(state) ? "<p class=\"hint\">门风 · " + esc(JH.sectStyle(state).name) + " · " + esc(JH.sectStyle(state).blurb) + "</p>" : "") +
       "<p class=\"prose\" style=\"margin-top:8px\">" + esc(sect.intro) + "</p>" + path +
       "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-advance\"" + advDisabled + ">进阶" + (info.next ? " · " + esc(info.next) : "") + "</button></div>" +
       (info.shortcut ? "<div class=\"btn-row\"><button class=\"btn btn-cinnabar\" type=\"button\" id=\"btn-shortcut\">以邪物跳阶</button></div><p class=\"hint\">用邪血晶可少两级门槛，但会种下心魔。</p>" : "") +
@@ -332,15 +341,28 @@ var JH = globalThis.JH || (globalThis.JH = {});
     $("log").scrollTop = $("log").scrollHeight;
   }
 
+  function lootChip(id, label, cls) {
+    var meta = JH.ITEMS[id];
+    if (!meta) return "";
+    return "<span class=\"loot-chip " + (cls || "") + "\">" + JH.itemIcon(id) + "<span>" + esc(label || meta.name) + "</span></span>";
+  }
+
   function appendLoot(ids) {
     var row = document.createElement("div");
     row.className = "loot-row";
-    row.innerHTML = ids.map(function (id) {
-      var meta = JH.ITEMS[id];
-      if (!meta) return "";
-      return "<span class=\"loot-chip\">" + JH.itemIcon(id) + "<span>" + esc(meta.name) + "</span></span>";
-    }).join("");
+    row.innerHTML = ids.map(function (id) { return lootChip(id); }).join("");
     $("log").appendChild(row);
+    $("log").scrollTop = $("log").scrollHeight;
+  }
+
+  function appendGearLoot(uid) {
+    var row = JH.rowByRef(state, uid);
+    if (!row) return;
+    var rar = row.gear && JH.RARITY[row.gear.rarity];
+    var box = document.createElement("div");
+    box.className = "loot-row";
+    box.innerHTML = lootChip(row.id, JH.gearName(row), rar ? rar.cls : "");
+    $("log").appendChild(box);
     $("log").scrollTop = $("log").scrollHeight;
   }
 
@@ -414,9 +436,11 @@ var JH = globalThis.JH || (globalThis.JH = {});
     battle.over = "win";
     g.lines.forEach(function (line, i) { appendLog(line, i === 0 ? "sys" : "loot"); });
     if (g.drops && g.drops.length) appendLoot(g.drops);
+    if (g.gear) appendGearLoot(g.gear);
     renderBattleBars();
     renderBattleActions();
     commit("combat-resolve", { monsterId: battle.monsterId, result: "win", exp: g.exp, drops: g.drops, combatId: JH.net.combatId || "" });
+    if (g.spike && g.spike.length) showOffers(g.spike, "这一战有机缘", "三样里只能留一样。", false);
   }
 
   function onWin() {
@@ -547,6 +571,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
     $("battle").classList.add("show");
     $("battle").setAttribute("aria-hidden", "false");
     appendLog(battle.intro);
+    if (battle.tell) appendLog(battle.tell);
     renderBattleBars();
     renderBattleActions();
     commit("combat-start", { monsterId: monsterId, place: state.place, level: state.level });
@@ -584,24 +609,51 @@ var JH = globalThis.JH || (globalThis.JH = {});
     });
   }
 
+  function drillMarkup(label) {
+    var gate = JH.canDrill(state);
+    var left = JH.drillsLeft(state);
+    var word = gate.ok ? label : (((state.drills | 0) >= JH.DRILL_CAP) ? "气尽" : "内力不足");
+    var why = gate.ok ? "打赢一场，或去客栈住店，气会回来。" : gate.text;
+    return "<div class=\"btn-row\"><button class=\"btn btn-ink\" type=\"button\" id=\"btn-train\"" + (gate.ok ? "" : " disabled") + ">" + esc(word) + "</button></div>" +
+      "<p class=\"hint\" id=\"drill-hint\">今日还能坐 " + left + "/4 回。" + esc(why) + "</p>";
+  }
+
+  function showOffers(list, title, lead, isBoon) {
+    showSheet({
+      lock: true,
+      kicker: "机缘",
+      title: title,
+      paragraphs: [lead],
+      buttons: list.map(function (offer, i) {
+        var icon = offer.kind === "item" ? JH.itemIcon(offer.id) : "<span class=\"empty-ico\"></span>";
+        return {
+          id: "offer:" + i,
+          html: "<span class=\"item-btn\">" + icon + "<span class=\"item-copy\"><span class=\"n\">" + esc(offer.name) + "</span><span class=\"u\">" + esc(offer.line) + "</span></span></span>"
+        };
+      }),
+      onAct: function (act) {
+        if (act.indexOf("offer:") !== 0) return;
+        var offer = list[Number(act.slice(6))];
+        if (!offer) return;
+        var res = JH.applyOffer(state, offer);
+        if (isBoon) state.flags.boon = 1;
+        hideModal();
+        toast(res.text);
+        commit("inventory");
+        renderAll();
+      }
+    });
+  }
+
   function doPractice() {
+    var gate = JH.beginDrill(state);
+    if (!gate.ok) { toast(gate.text); renderAll(); return; }
     var rolled = JH.rollPractice(state);
     if (rolled.event) {
       openEvent(rolled.event, {
         foe: "自己",
         onDone: function (result) {
-          state.potential += 4;
-          if (!state.sect) {
-            state.prof.fist += 3;
-            state.prof.weapon += 2;
-            state.prof.qing += 1;
-            state.prof.nei += 1;
-          }
-          var sid = JH.activeSkillId(state);
-          if (sid && state.skills[sid]) state.skills[sid].exp += 6;
-          var sectNow = state.sect && JH.SECTS[state.sect];
-          var iid = sectNow ? (sectNow.breath || sectNow.internal) : null;
-          if (iid && state.skills[iid] && iid !== sid) state.skills[iid].exp += 4;
+          state.potential += 2;
           if (result.defeated || state.hp <= 0) {
             JH.markDeath(state, "走火");
             commit("practice", { sect: state.sect || "", place: state.place, potentialGain: 0 });
@@ -635,32 +687,68 @@ var JH = globalThis.JH || (globalThis.JH = {});
     } else toast(r.lines[0]);
   }
 
-  function showItem(id) {
+  function showItem(ref) {
+    var row = JH.rowByRef ? JH.rowByRef(state, ref) : null;
+    var id = row ? row.id : ref;
     var meta = JH.ITEMS[id];
-    var equipped = state.equip.weapon === id || state.equip.armor === id || state.equip.accessory === id;
+    if (!meta) return;
+    var stored = row && row.gear ? row.gear.uid : id;
+    var equipped = state.equip.weapon === stored || state.equip.armor === stored || state.equip.accessory === stored;
+    var name = JH.gearName ? JH.gearName(row || { id: id }) : meta.name;
+    var line = row && row.gear && JH.gearLine ? JH.gearLine(row) : JH.itemUseLine(meta);
+    var paragraphs = [line, meta.desc];
+    if (meta.slot && state.equip[meta.slot] && state.equip[meta.slot] !== stored && JH.worn) {
+      var worn = JH.worn(state, meta.slot);
+      if (worn) paragraphs.push("身上这件：" + worn.name + "。" + (worn.row && JH.gearLine ? JH.gearLine(worn.row) : ""));
+    }
     var buttons = [];
-    if (meta.kind === "use") buttons.push({ id: "use", label: "使用", primary: true });
-    if (meta.kind === "manual") buttons.push({ id: "use", label: "研读", primary: true });
+    if (!row || !row.gear) {
+      if (meta.kind === "use") buttons.push({ id: "use", label: "使用", primary: true });
+      if (meta.kind === "manual") buttons.push({ id: "use", label: "研读", primary: true });
+    }
     if (meta.slot) buttons.push({ id: "equip", label: equipped ? "卸下" : "装备", primary: !buttons.length });
     buttons.push({ id: "drop", label: "丢弃" });
     buttons.push({ id: "close", label: "取消" });
     showSheet({
       mark: JH.itemIcon(id),
-      title: meta.name,
-      paragraphs: [JH.itemUseLine(meta), meta.desc],
+      title: name,
+      paragraphs: paragraphs,
       buttons: buttons,
       onAct: function (act) {
         if (act === "close") { hideModal(); return; }
         var res = null;
         if (act === "use") res = JH.useItem(state, id);
-        if (act === "equip") res = JH.equipItem(state, id);
-        if (act === "drop") res = JH.discardItem(state, id);
+        if (act === "equip") res = JH.equipItem(state, stored);
+        if (act === "drop") res = JH.discardItem(state, stored);
         hideModal();
         if (res) toast(res.text);
         commit("inventory", { reason: act });
         renderAll();
       }
     });
+  }
+
+  function maybeLife(moment) {
+    if (!state || state.dead) return false;
+    if ($("battle").classList.contains("show")) return false;
+    if ($("modal").classList.contains("show") && $("modal").dataset.lock === "1") return false;
+    var ev = JH.rollLife ? JH.rollLife(state, moment) : null;
+    if (!ev) return false;
+    openEvent(ev, {
+      foe: "路人",
+      onDone: function (result) {
+        if (result.defeated || state.hp <= 0) {
+          JH.markDeath(state, "路途");
+          commit("event", { eventId: ev.id, place: state.place });
+          showDeath(false);
+          return;
+        }
+        commit("event", { eventId: ev.id, place: state.place });
+        renderAll();
+        if (result.followFight) startFight(result.followFight, { noEvent: true });
+      }
+    });
+    return true;
   }
 
   function showShop(shopId) {
@@ -759,7 +847,11 @@ var JH = globalThis.JH || (globalThis.JH = {});
       onAct: function (act) {
         if (act === "close") { hideModal(); return; }
         var npc = JH.NPCS[id];
-        if (act === "shop") { showShop(npc.shop); return; }
+        if (act === "shop") {
+          if (maybeLife("shop")) return;
+          showShop(npc.shop);
+          return;
+        }
         if (act === "sell") { showSell(npc.shop); return; }
         if (act === "forge") { showForge(npc.shop); return; }
         var res = null;
@@ -774,6 +866,10 @@ var JH = globalThis.JH || (globalThis.JH = {});
         if (res) toast(res.text);
         commit(act === "buy" ? "inventory" : "presence");
         renderAll();
+        if (res && res.ok !== false) {
+          var moment = (act === "rest" || act === "meal") ? "rest" : (act.indexOf("turnin") === 0 || act.indexOf("accept") === 0) ? "errand" : "";
+          if (moment) maybeLife(moment);
+        }
       }
     });
   }
@@ -1089,6 +1185,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
     showTab("world");
     renderAll();
     commit("presence");
+    if (!state.flags.boon) showOffers(JH.starterOffers(), "路边的机缘", "这一世开局，只能拿一样。", true);
   }
 
   function exportSave() {
@@ -1163,6 +1260,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
           commit();
           showTab("sect");
           renderAll();
+          maybeLife("join");
         } else renderJoinList();
         return;
       }
@@ -1181,6 +1279,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
         commit("presence");
         renderAll();
         $("main").scrollTop = 0;
+        var tags = (JH.PLACES[state.place] && JH.PLACES[state.place].tags) || [];
+        maybeLife(tags.indexOf("town") >= 0 ? "town" : "travel");
         return;
       }
       var fight = e.target.closest("[data-fight]");
@@ -1206,7 +1306,10 @@ var JH = globalThis.JH || (globalThis.JH = {});
         return;
       }
       var npc = e.target.closest("[data-npc]");
-      if (npc) { showNpc(npc.dataset.npc); return; }
+      if (npc) {
+        if (!maybeLife("talk")) showNpc(npc.dataset.npc);
+        return;
+      }
       if (e.target.closest("[data-joinlist]") || e.target.id === "btn-joinlist") { renderJoinList(); return; }
       var gateBtn = e.target.closest("[data-gate]");
       if (gateBtn) {
@@ -1215,6 +1318,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
         if (entered.warn) toast(entered.warn);
         commit("presence");
         renderAll();
+        maybeLife("travel");
         return;
       }
       var trialBtn = e.target.closest("[data-trial]");
@@ -1241,11 +1345,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
       }
       var slot = e.target.closest("[data-slot]");
       if (slot && state.equip[slot.dataset.slot]) {
-        var iid = state.equip[slot.dataset.slot];
-        var res = JH.equipItem(state, iid);
-        toast(res.text);
-        commit("inventory");
-        renderAll();
+        showItem(state.equip[slot.dataset.slot]);
         return;
       }
       if (e.target.id === "btn-export") { if (!state.dead) exportSave(); return; }
