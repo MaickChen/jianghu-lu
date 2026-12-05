@@ -560,21 +560,31 @@ JH.brew = function (state) {
 };
 
 JH.rumorBrief = function (state) {
+  var stone = state.tasks && state.tasks.inscription;
   var border = state.tasks && state.tasks.border;
+  if (stone && stone.status === "active") return "茶棚都在说九玄石室：墙上还有半行字，守陵人先别惹。";
+  if (stone && stone.status === "done") return "石室的字你已经看过。守陵人还在，登堂以前不必硬闯。";
+  if (border && border.status === "done") return "旧甲的事了了。师父还有一句，关于废垒北面的石室。";
   if (border && border.status === "active") return "茶棚都在说废壑：旧甲还在壑底。";
-  if (border && border.status === "done") return "边关旧甲的事已经有了着落。";
   if (state.sect && state.tasks && state.tasks.lessons && state.tasks.lessons.status === "done") return "功课做完了。师父要你去荒原东北的废壑看一眼旧甲。";
   if (state.sect) return "传闻说，苍莽林西是清溪河谷，北渡再往北才是雁门荒原和废壑。";
   return "官道上狼多。药铺正在找人，山道上的门也还关着。";
 };
 
 JH.rumorText = function (state) {
+  var stone = state.tasks && state.tasks.inscription;
   var border = state.tasks && state.tasks.border;
-  if (border && border.status === "active") {
-    return "茶客把声音压得很低：「雁门荒原东北裂着一道废壑，旧甲就在壑底。师父要的是你亲眼去看，甲片可以留给镇上的铁匠。」";
+  if (stone && stone.status === "active") {
+    return "茶客朝北抬了抬下巴：「废垒再往北就是九玄石室。墙上还有半行字。守陵人守着更深的地方，看字的人，他未必动手。」";
+  }
+  if (stone && stone.status === "done") {
+    return "「石室的字已经有人看过了。」茶客压低声音：「守陵人还在。登堂以前，别为了那把剑去送死。」";
   }
   if (border && border.status === "done") {
-    return "「旧甲的事镇上已经知道了。」茶客又补了一句：「废垒和禁地还在北面，不必今天就去送死。」";
+    return "「旧甲的事镇上已经知道了。」茶客又说：「废垒北面的石室还有半行字。回山门问你师父，他下一句就是这个。」";
+  }
+  if (border && border.status === "active") {
+    return "茶客把声音压得很低：「雁门荒原东北裂着一道废壑，旧甲就在壑底。师父要的是你亲眼去看，甲片可以留给镇上的铁匠。」";
   }
   if (state.sect && state.tasks && state.tasks.lessons && state.tasks.lessons.status === "done") {
     return "「你这功课做得差不多了吧。」茶客用下巴往北一指：「荒原东北的废壑里埋着边关的旧甲。回山门问师父，他正等你领这件差事。」";
@@ -597,6 +607,9 @@ JH.survey = function (state, id) {
     names.push(JH.ITEMS[it.id].name + (it.n > 1 ? "×" + it.n : ""));
   });
   var text = site.text || "你找到了一些东西。";
+  if (id === "sanctum-wall" && state.sect && JH.WALL_LINE && JH.WALL_LINE[state.sect]) {
+    text += JH.WALL_LINE[state.sect];
+  }
   if (names.length) text += "获得：" + names.join("、") + "。";
   JH.pushLog(state, names.length ? "你在这里找到了" + names.join("、") + "。" : text);
   return { ok: true, text: text };
@@ -1475,6 +1488,17 @@ JH.npcView = function (state, id) {
   if (npc.role === "rumor") {
     return { title: "茶棚传闻", text: JH.rumorText(state), actions: [] };
   }
+  if (id === "veteran") {
+    var stoneSeen = state.tasks && state.tasks.inscription;
+    var borderSeen = state.tasks && state.tasks.border;
+    var sawPlate = !!(state.flags && state.flags["site:ravine-plate"]);
+    var lineV;
+    if (stoneSeen && stoneSeen.status === "done") lineV = "伤兵靠着旗杆：「字你看过了？守陵人还在。我这条腿，是不打算再去了。」";
+    else if (stoneSeen && stoneSeen.status === "active") lineV = "伤兵朝北努了努嘴：「石室就在废垒北面。墙上有字。人可以看，东西他不让拿。统领还在上头，硬闯会疼。」";
+    else if ((borderSeen && borderSeen.status === "done") || sawPlate) lineV = "伤兵拍了拍残甲：「再往北，禁地和石室抢的是同一套残页。统领还在，硬闯会疼。石室的字，看一眼也许还活得成。」";
+    else lineV = "伤兵摇头：「废壑的风你都没闻过，就别问石室。」";
+    return { title: "伤兵", text: lineV, actions: [] };
+  }
   if (npc.role === "talk") {
     var line = (npc.lines && npc.lines.length) ? npc.lines[rand(npc.lines.length)] : "对方看了你一眼。";
     var actions = [];
@@ -1537,7 +1561,19 @@ JH.npcView = function (state, id) {
       : "说：「废壑在雁门荒原东北。看见旧甲再回来。」");
     if (JH.taskReady(state, "border")) actionsm.push({ id: "turnin:border", label: "交差·边关旧甲" });
   } else if (border && border.status === "done") {
-    textm = sect.master + "说：「旧甲的事了了。废垒和禁地还在更北，量力而行。」";
+    var stone = state.tasks.inscription;
+    if (!stone) {
+      textm = sect.master + "说：「旧甲的事了了。废垒再往北是九玄石室，墙上还有半行字。看一眼就回来，守陵人先别惹。」";
+      if (JH.SECT_ERRAND && JH.SECT_ERRAND[state.sect]) textm += " " + JH.SECT_ERRAND[state.sect];
+      actionsm.push({ id: "accept:inscription", label: "领差事·石室残句" });
+    } else if (stone.status === "active") {
+      textm = sect.master + (JH.taskReady(state, "inscription")
+        ? "说：「石室的字，你看见了？」"
+        : "说：「从废垒北上就是石室。看墙，别先动手。」");
+      if (JH.taskReady(state, "inscription")) actionsm.push({ id: "turnin:inscription", label: "交差·石室残句" });
+    } else {
+      textm = sect.master + "说：「字你看过了。守陵人还在石室里。登堂以前，不必为了那把剑去送死。」";
+    }
   }
   actionsm.push({ id: "heal", label: "请师父看伤" });
   return { title: "师父·" + sect.master, text: textm, actions: actionsm, task: "lessons" };

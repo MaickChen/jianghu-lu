@@ -143,5 +143,15 @@ JH.TASKS = {
     after: "lessons",
     needSect: true,
     rewards: { copper: 60, exp: 70, contrib: 6, rep: 2, potential: 6 }
+  },
+  inscription: {
+    name: "石室残句",
+    desc: "去九玄石室看墙上的半行字，回来告诉师父。守陵人先别惹。",
+    need: 1,
+    kind: "flag",
+    flag: "site:sanctum-wall",
+    after: "border",
+    needSect: true,
+    rewards: { copper: 80, exp: 90, contrib: 8, rep: 2, potential: 8 }
   }
 };

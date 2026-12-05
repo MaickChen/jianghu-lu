@@ -201,27 +201,27 @@ JH.PLACES = {
   fort: {
     id: "fort",
     name: "边关废垒",
-    desc: "墙塌了一半，旗杆还在。废垒里的人甲都没卸干净，问都不问就动手。",
+    desc: "墙塌了一半，旗杆还在。伤兵靠着残墙，不肯再往北。统领仍按刀站在上面，甲没卸。硬闯他会很疼。",
     tags: ["ruin", "fort", "high"], danger: 2, rec: "融会",
     exits: [
       { dir: "西", to: "waste", label: "荒原" },
       { dir: "西南", to: "ravine", label: "废壑" },
       { dir: "北", to: "sanctum", label: "九玄石室" }
     ],
-    nearby: [site("banner", "旗杆旧匣"), enemy("deserter"), enemy("captain"), explore()],
+    nearby: [npc("veteran", "伤兵", "问路"), site("banner", "旗杆旧匣"), enemy("deserter"), enemy("captain", "凶险"), explore()],
     encounters: ["deserter", "captain"],
     find: ["sand", "token", "page"]
   },
   forbid: {
     id: "forbid",
     name: "禁地外围",
-    desc: "石上刻着旧禁制，字已经模糊。巡卫与邪修都在这一带出没，像在等同一件东西。",
+    desc: "石上刻着旧禁制，字已经模糊。巡卫与邪修抢的是同一套残页，谁也不肯先走。北面就是九玄石室。",
     tags: ["forbid", "high"], danger: 2, rec: "融会",
     exits: [
       { dir: "东", to: "waste", label: "荒原" },
       { dir: "北", to: "sanctum", label: "九玄石室" }
     ],
-    nearby: [enemy("cultist"), enemy("guard"), explore()],
+    nearby: [site("forbid-stone", "禁制残石"), enemy("cultist"), enemy("guard"), explore()],
     encounters: ["cultist", "guard"],
     find: ["page", "blood", "xiang"]
   },
@@ -241,13 +241,13 @@ JH.PLACES = {
   sanctum: {
     id: "sanctum",
     name: "九玄石室",
-    desc: "石门里面很干，墙上有人用剑刻过字，只剩「九玄」两个还能认出。守陵人不会让你白拿东西。推荐登堂以后再来。",
+    desc: "石门里面很干。墙上还有半行字，看字不必跟守陵人打。他守着更深的地方，登堂以前硬闯会很疼。",
     tags: ["boss", "forbid", "danger"], danger: 3, rec: "登堂",
     exits: [
       { dir: "南", to: "fort", label: "废垒" },
       { dir: "西", to: "forbid", label: "禁地" }
     ],
-    nearby: [enemy("boss", "头目")],
+    nearby: [site("sanctum-wall", "石壁残句"), enemy("boss", "头目")],
     encounters: ["boss"],
     find: ["page"]
   }
@@ -273,12 +273,49 @@ JH.SITES = {
     items: [{ id: "plate", n: 1 }],
     text: "壑底的锈甲已经散了。你揭下一片还能认得形状的甲叶。可以交给铁匠，也可以回去告诉师父你看见了。",
     again: "旧甲只剩一堆看不出形状的锈片。"
+  },
+  "forbid-stone": {
+    items: [{ id: "xiang", n: 1 }],
+    text: "禁制石裂了一半。缝里没有残页，只有一截还能点的静心香。石上的字指向北面的石室，和废垒旗杆下的那张是一套。",
+    again: "石缝空了。巡卫和邪修还在附近转。"
+  },
+  "sanctum-wall": {
+    items: [{ id: "page", n: 1 }],
+    text: "石壁上只剩半行还能认：「九玄不在剑上，在你走过的地方。」守陵人在暗处，没有立刻动手。",
+    again: "那半行字还在。守陵人仍守着更深的地方。"
   }
+};
+
+JH.WALL_LINE = {
+  chanwu: "你依定脉易筋诀去看，字不刺眼。",
+  qingwei: "你以粘劲去读，字自己卸开了一层。",
+  jianyue: "你差点用剑去划那行字，又收住了。",
+  yunyou: "石壁砸不开。你把那半行记住了。",
+  youling: "字冷得像寒玉。你多看了一眼，就偏开头。",
+  duzhao: "字缝里有一股甜腥。你没有凑上去。",
+  liehuo: "那半行发烫。你没有再翻。",
+  biyu: "你把那半行看成阵位，脚下一步自己偏了。",
+  yunhe: "你纳了口气，字上的灰落下来一点。",
+  jinding: "你把那半行当成一句戒，没有出声。"
+};
+
+JH.SECT_ERRAND = {
+  chanwu: "慧空禅师补了一句：「看字就好。」",
+  qingwei: "玄清道长说：「那行字跟推手一样，硬读会伤脉。」",
+  jianyue: "沈孤崖只丢下一句：「剑先别出。」",
+  yunyou: "洪铁掌哼了一声：「墙又砸不碎，看完就走。」",
+  youling: "冷无痕说：「那里冷。看一眼就够。」",
+  duzhao: "万蛊子笑了笑：「字缝里有甜味。别舔。」",
+  liehuo: "焰无极说：「那行字会烫。别再翻一层。」",
+  biyu: "沈碧落说：「把它当阵位看，别当剑谱。」",
+  yunhe: "鹤无尘叮嘱：「心静了再读。」",
+  jinding: "静念师太说：「当一句戒看，不必出声。」"
 };
 
 JH.NPCS = {
   master: { id: "master", role: "master" },
   rumor: { id: "rumor", role: "rumor" },
+  veteran: { id: "veteran", role: "talk" },
   yaopu: { id: "yaopu", role: "shop", shop: "clinic", task: "wolves" },
   smith: { id: "smith", role: "shop", shop: "smith" },
   inn: { id: "inn", role: "inn" },

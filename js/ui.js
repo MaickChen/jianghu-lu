@@ -913,10 +913,79 @@ var JH = globalThis.JH || (globalThis.JH = {});
         "<div class=\"gender\"><button class=\"btn" + (draft.gender === "male" ? " on" : "") + "\" type=\"button\" data-gender=\"male\">男</button>" +
         "<button class=\"btn" + (draft.gender === "female" ? " on" : "") + "\" type=\"button\" data-gender=\"female\">女</button></div>" +
         "<div class=\"btn-row\"><button class=\"btn btn-ghost\" type=\"button\" id=\"btn-random\">随缘</button></div></div>" +
-        "<div class=\"boot-foot\"><button class=\"btn btn-ink\" type=\"button\" id=\"btn-start\">踏入青石镇</button>" +
-        "<p class=\"hint\">你还是白身。粗铁刀和两瓶金创药，先够在镇上走路。</p></div>";
+        "<div class=\"boot-foot\"><button class=\"btn btn-ink\" type=\"button\" id=\"btn-start\">确认姓名</button>" +
+        "<p class=\"hint\">你还是白身。名字定了，先听这一世从哪一脚迈出去。</p></div>";
       $("name-input").value = draft.name;
+      return;
     }
+    if (draft.step === "tale") {
+      var pages = talePages(draft.name, draft.gender);
+      var page = pages[draft.tale] || pages[0];
+      var last = draft.tale >= pages.length - 1;
+      var paras = page.paragraphs.map(function (p) { return "<p>" + esc(p) + "</p>"; }).join("");
+      boot.innerHTML =
+        "<div class=\"tale-mark\">" + esc(page.kicker) + " · " + (draft.tale + 1) + " / " + pages.length + "</div>" +
+        "<h1 class=\"tale-title\">" + esc(page.title) + "</h1>" +
+        "<div class=\"boot-scroll tale\">" + paras + "</div>" +
+        "<div class=\"boot-foot\"><button class=\"btn btn-ink\" type=\"button\" id=\"btn-tale\">" + (last ? "踏入青石镇" : "继续") + "</button></div>";
+    }
+  }
+
+  function talePages(name, gender) {
+    var ta = gender === "female" ? "她" : "他";
+    var youth = gender === "female" ? "少女" : "少年";
+    return [
+      {
+        kicker: "序",
+        title: "起风",
+        paragraphs: [
+          name + "顺着官道往南走。风从镇北的山道压下来，有铁腥，也有药铺的苦味。",
+          youth + "还是白身。" + ta + "腰间一把粗铁刀，怀里两瓶金创药。没有门派，也没有信物。"
+        ]
+      },
+      {
+        kicker: "序",
+        title: "十扇门",
+        paragraphs: [
+          "镇北的土路分成许多小路，通向十扇还关着的门。禅武、清微、剑岳、云游，再往深处还有幽陵、毒沼、烈火、碧屿、云鹤、金顶。",
+          "守门人只认门槛。拳脚、兵器、心性，一样一样写在嘴上。不够的人可以站在门外看，不能拜进去。"
+        ]
+      },
+      {
+        kicker: "序",
+        title: name,
+        paragraphs: [
+          "青石镇的街已经能听见人声。药铺、铁匠铺、客栈挨在一起。官道上有狼，也有野狗。",
+          name + "在镇口停了停。这一世还没有师父。" + ta + "先落脚，再看自己配不配走进某一扇门。"
+        ]
+      }
+    ];
+  }
+
+  function openTale() {
+    var input = $("name-input");
+    if (input) draft.name = input.value;
+    var name = (draft.name || "").trim();
+    if (!name || name.length > 8) {
+      toast("先起一个一到八字的名字。");
+      draft.step = "name";
+      renderBoot();
+      return;
+    }
+    draft.name = name;
+    draft.tale = 0;
+    draft.step = "tale";
+    renderBoot();
+  }
+
+  function advanceTale() {
+    var pages = talePages(draft.name, draft.gender);
+    if ((draft.tale || 0) < pages.length - 1) {
+      draft.tale += 1;
+      renderBoot();
+      return;
+    }
+    beginGame();
   }
 
   function renderJoinList() {
@@ -1056,7 +1125,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
       if (e.target.id === "btn-rebirth-yes") { rebirth(); return; }
       if (state && state.dead) return;
 
-      if (e.target.id === "btn-start") { beginGame(); return; }
+      if (e.target.id === "btn-start") { openTale(); return; }
+      if (e.target.id === "btn-tale") { advanceTale(); return; }
       if (e.target.id === "btn-join-close") { $("boot").classList.add("hidden"); return; }
       if (e.target.id === "btn-join-do") {
         var joined = JH.joinSect(state, draft.look);
