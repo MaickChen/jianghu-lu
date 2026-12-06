@@ -1,128 +1,29 @@
 var JH = globalThis.JH || (globalThis.JH = {});
 
 (function () {
-  var INK = "#1a1410";
-  var RED = "#9b2d20";
-  var GOLD = "#8a6a32";
-  var TEAL = "#3a5a62";
-  function s(d, color, w) {
-    return "<path d=\"" + d + "\" fill=\"none\" stroke=\"" + (color || INK) + "\" stroke-width=\"" + (w || 1.6) + "\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>";
-  }
-  function pine(x, base, h) {
-    var top = base - h;
-    return s("M" + x + " " + base + " V" + (base - h * 0.42)) +
-      s("M" + (x - 16) + " " + (base - h * 0.28) + " L" + x + " " + top + " L" + (x + 16) + " " + (base - h * 0.28)) +
-      s("M" + (x - 12) + " " + (base - h * 0.55) + " L" + x + " " + (top + 8) + " L" + (x + 12) + " " + (base - h * 0.55));
-  }
-  function willow(x, base) {
-    return s("M" + x + " " + base + " C" + (x - 4) + " " + (base - 28) + " " + (x + 6) + " " + (base - 48) + " " + x + " " + (base - 62)) +
-      s("M" + x + " " + (base - 40) + " C" + (x - 18) + " " + (base - 28) + " " + (x - 22) + " " + (base - 8) + " " + (x - 10) + " " + base) +
-      s("M" + x + " " + (base - 36) + " C" + (x + 16) + " " + (base - 24) + " " + (x + 22) + " " + (base - 6) + " " + (x + 12) + " " + base) +
-      s("M" + x + " " + (base - 48) + " C" + (x + 8) + " " + (base - 30) + " " + (x - 14) + " " + (base - 18) + " " + (x - 6) + " " + (base - 4));
-  }
-  function roof(x, y, w, h) {
-    return s("M" + x + " " + (y + h) + " V" + y + " H" + (x + w) + " V" + (y + h)) +
-      s("M" + (x - 6) + " " + y + " L" + (x + w / 2) + " " + (y - 16) + " L" + (x + w + 6) + " " + y);
-  }
-  function hill(y) {
-    return s("M0 " + y + " C40 " + (y - 28) + " 90 " + (y - 8) + " 150 " + (y - 22) + " C220 " + (y - 40) + " 280 " + (y - 10) + " 360 " + (y - 18));
-  }
-
-  var ground = s("M0 112 H360", INK, 1.3);
-  var ART = {
-    town: hill(78) + ground +
-      roof(18, 78, 52, 34) + s("M36 62 V46 H48 V62") + s("M40 78 V96 H52 V78") +
-      roof(92, 70, 78, 42) + s("M118 86 H144 V104 H118 Z") + s("M168 78 V96") + s("M160 70 H176", RED, 1.4) +
-      roof(196, 82, 46, 30) + s("M214 90 H230") +
-      roof(268, 74, 58, 38) + s("M286 86 H310 V100 H286 Z") + s("M300 74 V58") +
-      s("M70 112 C90 100 110 108 140 112") + s("M8 104 H70 M200 108 H260"),
-    path: hill(70) + ground +
-      s("M40 112 C90 96 120 88 168 70 C200 58 230 62 250 48") +
-      s("M168 70 C190 96 230 100 300 112") +
-      s("M250 48 V28 H292 V48") + s("M242 28 L271 12 L300 28") + s("M264 48 V34 H278 V48") +
-      pine(36, 112, 52) + pine(78, 108, 36) +
-      s("M150 96 H168", GOLD, 1.4),
-    gate: ground +
-      s("M70 112 V42 H290 V112") + s("M58 42 L180 14 L302 42") + s("M86 42 V28 H274 V42") +
-      s("M148 112 V62 H212 V112") + s("M148 62 H212") + s("M118 54 H242") +
-      s("M180 78 V96") + s("M40 112 C50 90 60 92 64 112") + pine(24, 112, 40),
-    backhill: hill(86) + ground +
-      pine(40, 112, 58) + pine(78, 108, 44) + pine(300, 110, 50) +
-      s("M150 112 V72 M168 112 V64 M186 112 V76") + s("M142 78 H194") + s("M160 64 H176") +
-      s("M220 112 V80") + s("M208 88 H232") + s("M214 96 H226"),
-    road: hill(58) + ground +
-      s("M155 112 L176 68 H196 L218 112") +
-      s("M176 68 H196 V52") + s("M168 52 L186 38 L204 52") + s("M186 38 V28") + s("M186 32 H204", RED, 1.6) +
-      s("M62 112 V50") + s("M62 54 C34 62 24 88 40 112") + s("M62 58 C40 74 36 96 52 112") + s("M62 52 C86 66 96 92 78 112") + s("M62 64 C74 82 70 100 66 112") +
-      s("M300 112 V48") + s("M300 52 C270 62 258 90 276 112") + s("M300 56 C278 76 274 98 290 112") + s("M300 50 C326 64 336 90 316 112") + s("M300 66 C312 84 308 102 304 112"),
-    forest: ground +
-      pine(30, 116, 78) + pine(70, 116, 96) + pine(112, 116, 70) + pine(156, 116, 104) +
-      pine(204, 116, 84) + pine(250, 116, 98) + pine(300, 116, 76) + pine(336, 116, 64) +
-      s("M150 116 C170 100 190 104 210 116", "#f6efe0", 6) +
-      s("M40 40 C80 36 120 44 160 38", INK, 1),
-    slope: hill(60) + ground +
-      s("M20 112 L150 48 L210 48 L340 112") +
-      s("M118 78 H196 V100 H118 Z") + s("M136 86 H178") +
-      s("M70 112 C100 90 130 92 150 78") +
-      pine(300, 112, 46) + s("M40 100 H70", GOLD, 1.3),
-    woods: ground +
-      pine(24, 116, 70) + s("M70 116 C74 70 110 40 130 116") + s("M96 80 C110 60 140 70 150 96") +
-      pine(168, 116, 90) + s("M210 116 C214 64 250 36 270 116") + pine(310, 116, 74) +
-      s("M20 92 H340", TEAL, 1) + s("M30 100 H320", TEAL, 1),
-    valley: ground +
-      s("M0 70 C40 58 80 78 120 66 C170 50 210 74 250 60 C290 48 320 64 360 56", TEAL, 2) +
-      s("M0 82 C50 74 90 90 140 78 C190 66 230 86 280 74 C310 68 340 76 360 70", TEAL, 1.4) +
-      s("M150 78 V50 H210 V86") + s("M150 50 H210") +
-      s("M40 90 C44 70 48 68 46 90", TEAL) + s("M70 92 C74 66 80 64 76 94", TEAL) +
-      s("M300 88 C304 64 310 62 306 90", TEAL) + hill(48),
-    temple: ground +
-      s("M40 112 V58 H150 V112") + s("M28 58 L95 28 L168 58") + s("M150 70 L210 96 V112") +
-      s("M78 112 V78 H118 V112") + s("M96 40 V58") + s("M88 40 H104", GOLD, 1.4) +
-      pine(250, 112, 60) + pine(300, 112, 44) + s("M200 100 H240"),
-    ferry: ground +
-      s("M0 78 C40 70 80 86 140 76 C200 66 240 84 300 72 C330 66 350 74 360 70", TEAL, 2) +
-      s("M0 92 C60 84 100 98 180 88 C240 80 300 96 360 86", TEAL, 1.4) +
-      s("M70 92 C90 70 150 68 190 90 L176 104 H84 Z") + s("M128 90 V48") + s("M128 54 H168") +
-      s("M250 104 V70 H310 V104") + s("M240 70 H320"),
-    waste: hill(72) + ground +
-      s("M30 112 C34 92 40 90 38 112") + s("M70 112 C76 86 86 84 80 112") +
-      s("M120 112 C126 94 134 92 130 112") + s("M200 112 C206 88 218 86 212 112") +
-      s("M260 112 C266 96 274 94 270 112") +
-      s("M300 100 V70") + s("M292 78 H314", RED, 1.3) +
-      s("M20 60 C80 56 140 64 220 52", INK, 1),
-    fort: ground +
-      s("M24 112 V46 H70 V112") + s("M70 70 H150 V112") + s("M150 112 V38 H196 V112") +
-      s("M24 46 H70") + s("M36 46 V34 H48 V46 M58 46 V36") +
-      s("M150 38 H196") + s("M162 38 V26 H176 V38") +
-      s("M210 112 V58 H300 V112") + s("M248 58 V36") + s("M248 42 H274", RED, 1.8) +
-      s("M90 112 V96 H120 V112") + s("M40 100 H60"),
-    ravine: ground +
-      s("M0 40 C40 48 70 90 120 112") + s("M360 36 C300 50 270 92 220 112") +
-      s("M120 112 C150 70 190 68 220 112", GOLD, 1.4) +
-      s("M150 96 H190") + s("M160 90 H184 V102 H160 Z", GOLD, 1.2) +
-      pine(28, 70, 36) + pine(320, 64, 32),
-    forbid: ground +
-      s("M150 112 V40 H210 V112") + s("M138 40 H222") + s("M162 56 H198 M166 70 H194 M170 84 H190") +
-      s("M40 112 V70 H90") + s("M270 112 V66 H320") +
-      pine(36, 112, 48) + pine(310, 112, 52) +
-      s("M90 78 H130 M230 74 H270", RED, 1.2),
-    sanctum: ground +
-      s("M40 112 C40 40 320 36 320 112") + s("M118 112 V62 H242 V112") +
-      s("M118 62 H242") + s("M150 78 H210 M158 90 H202") +
-      s("M180 48 V62") + pine(24, 100, 28) + pine(330, 98, 26)
+  var PLACES = {
+    gate: 1, path: 1, backhill: 1, town: 1, road: 1, forest: 1, slope: 1,
+    woods: 1, valley: 1, temple: 1, ferry: 1, waste: 1, fort: 1, ravine: 1,
+    forbid: 1, sanctum: 1
   };
+  var ROOMS = { clinic: 1, smith: 1, inn: 1 };
+
+  function picture(file) {
+    return "<img class=\"place-art\" alt=\"\" src=\"img/places/" + file + ".jpg\">";
+  }
 
   JH.placeArt = function (id) {
-    var inner = ART[id] || ART.road;
-    return "<svg class=\"place-art\" viewBox=\"0 0 360 130\" aria-hidden=\"true\"><rect width=\"360\" height=\"130\" fill=\"#f6efe0\"/>" + inner + "</svg>";
+    return picture(PLACES[id] ? id : "road");
+  };
+
+  JH.roomArt = function (id) {
+    return ROOMS[id] ? picture(id) : "";
   };
 
   JH.foeArt = function (id) {
-    if (id === "bandit" || id === "bandit-boss" || id === "green-blade") {
-      return "<svg class=\"foe-svg\" viewBox=\"0 0 78 96\" aria-hidden=\"true\"><rect width=\"78\" height=\"96\" fill=\"#e8dcc8\"/>" +
-        s("M39 78 V44") + s("M28 50 H50") + s("M32 44 C32 30 46 30 46 44") +
-        s("M24 78 L32 58 M54 78 L46 58") + s("M18 62 H30", RED, 2) + s("M50 36 L62 28", RED, 1.6) + "</svg>";
-    }
-    return "";
+    if (id !== "bandit" && id !== "bandit-boss" && id !== "green-blade") return "";
+    return "<svg class=\"foe-svg\" viewBox=\"0 0 78 96\" aria-hidden=\"true\"><rect width=\"78\" height=\"96\" fill=\"#e8dcc8\"/>" +
+      "<path d=\"M39 78 V44 M28 50 H50 M32 44 C32 30 46 30 46 44 M24 78 L32 58 M54 78 L46 58\" fill=\"none\" stroke=\"#1a1410\" stroke-width=\"1.6\" stroke-linecap=\"round\"/>" +
+      "<path d=\"M18 62 H30 M50 36 L62 28\" fill=\"none\" stroke=\"#9b2d20\" stroke-width=\"1.8\" stroke-linecap=\"round\"/></svg>";
   };
 })();

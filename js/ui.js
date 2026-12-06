@@ -300,7 +300,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
       var inner = b.html || esc(b.label || "");
       return "<button class=\"" + cls + "\" type=\"button\" data-act=\"" + esc(b.id) + "\">" + inner + "</button>";
     }).join("");
-    sheet.innerHTML = (opts.kicker ? "<div class=\"kicker\">" + esc(opts.kicker) + "</div>" : "") +
+    sheet.innerHTML = (opts.art || "") + (opts.kicker ? "<div class=\"kicker\">" + esc(opts.kicker) + "</div>" : "") +
       (opts.mark ? "<div class=\"item-hero\">" + opts.mark + "</div>" : "") +
       (opts.title ? "<h3>" + esc(opts.title) + "</h3>" : "") + paras +
       "<div class=\"sheet-actions\">" + buttons + "</div>";
@@ -880,7 +880,9 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var view = JH.npcView(state, id);
     var buttons = (view.actions || []).map(function (a, i) { return { id: a.id, label: a.label, primary: i === 0 }; });
     buttons.push({ id: "close", label: "告辞" });
+    var room = id === "yaopu" ? "clinic" : id === "smith" ? "smith" : id === "inn" ? "inn" : "";
     showSheet({
+      art: room && JH.roomArt ? JH.roomArt(room) : "",
       title: view.title,
       paragraphs: [view.text],
       buttons: buttons,
