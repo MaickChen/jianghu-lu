@@ -23,10 +23,63 @@ var JH = globalThis.JH || (globalThis.JH = {});
     return ROOMS[id] ? picture(id) : "";
   };
 
+  var PORTRAIT = {
+    liushuang: "liushuang", jiangxian: "jiangxian", guqingheng: "guqingheng",
+    xuanzheng: "xuanzheng", helianshuo: "helianshuo", hanli: "hanli",
+    huichen: "huichen", suqingluo: "suqingluo", luchenzhou: "luchenzhou",
+    jingci: "jingci", yanzhao: "yanzhao", mingshu: "mingshu",
+    yaopu: "yaopu", smith: "smith", inn: "inn", rumor: "rumor",
+    veteran: "veteran", herb: "herb", merchant: "merchant",
+    keeper: "keeper", gatekeeper: "gatekeeper"
+  };
+  var MASTER = {
+    chanwu: "master-chanwu", qingwei: "master-qingwei", jianyue: "master-jianyue",
+    yunyou: "master-yunyou", youling: "master-youling", duzhao: "master-duzhao",
+    liehuo: "master-liehuo", biyu: "master-biyu", yunhe: "master-yunhe",
+    jinding: "master-jinding"
+  };
+  var FOE = {
+    dog: "dog",
+    wolf: "wolf", "hungry-wolf": "wolf", hillwolf: "wolf", "waste-wolf": "wolf",
+    tiger: "tiger", snake: "snake", "trial-bug": "bug",
+    bandit: "bandit", "green-blade": "bandit", pirate: "bandit",
+    "ferry-blade": "bandit", rider: "bandit",
+    "bandit-boss": "bandit-boss",
+    scavenger: "scavenger",
+    deserter: "soldier", guard: "soldier", captain: "captain",
+    "cult-scout": "cultist", cultist: "cultist",
+    boss: "tomb",
+    "trial-guard": "liehuo", "rival-fire": "liehuo",
+    "rival-monk": "chanwu", "outer-monk": "chanwu",
+    "rival-nun": "jinding",
+    "rival-poison": "duzhao",
+    "rival-palm": "yunyou", "outer-palm": "yunyou",
+    "rival-sword": "jianyue", "outer-sword": "jianyue",
+    "outer-soft": "youling",
+    "outer-xiao": "biyu",
+    porter: "porter", drunk: "drunk", taxhand: "taxhand",
+    zhou: "zhou", chen: "chen", qiao: "qiao", he: "he"
+  };
+
+  function bust(file) {
+    return "<img class=\"npc-bust\" alt=\"\" src=\"img/people/" + file + ".png\">";
+  }
+
+  JH.npcArt = function (id, state) {
+    var file = "";
+    if (id === "master") {
+      var sect = state && state.sect;
+      file = sect && MASTER[sect] ? MASTER[sect] : "";
+    } else file = PORTRAIT[id] || "";
+    if (!file) return "";
+    var room = id === "yaopu" ? "clinic" : id === "smith" ? "smith" : id === "inn" ? "inn" : "";
+    if (room) return "<div class=\"room-with-npc\">" + picture(room) + bust(file) + "</div>";
+    return "<div class=\"npc-bust-wrap\">" + bust(file) + "</div>";
+  };
+
   JH.foeArt = function (id) {
-    if (id !== "bandit" && id !== "bandit-boss" && id !== "green-blade") return "";
-    return "<svg class=\"foe-svg\" viewBox=\"0 0 78 96\" aria-hidden=\"true\"><rect width=\"78\" height=\"96\" fill=\"#e8dcc8\"/>" +
-      "<path d=\"M39 78 V44 M28 50 H50 M32 44 C32 30 46 30 46 44 M24 78 L32 58 M54 78 L46 58\" fill=\"none\" stroke=\"#1a1410\" stroke-width=\"1.6\" stroke-linecap=\"round\"/>" +
-      "<path d=\"M18 62 H30 M50 36 L62 28\" fill=\"none\" stroke=\"#9b2d20\" stroke-width=\"1.8\" stroke-linecap=\"round\"/></svg>";
+    var file = FOE[id];
+    if (!file) return "";
+    return "<img alt=\"\" src=\"img/foes/" + file + ".png\">";
   };
 })();

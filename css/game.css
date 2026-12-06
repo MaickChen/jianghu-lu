@@ -146,7 +146,7 @@ img { display: block; max-width: 100%; }
 .row:active { background: var(--paper-2); }
 .row .name { font-size: 16px; }
 .row .sub { font-size: 12px; color: var(--ink-3); margin-top: 2px; line-height: 1.45; }
-.item-ico { width: 48px; height: 48px; flex: none; display: block; }
+.item-ico { width: 48px; height: 48px; flex: none; display: block; object-fit: contain; background: transparent; }
 .item-copy { flex: 1; min-width: 0; text-align: left; }
 .item-hero { display: flex; justify-content: center; margin: 0 0 8px; }
 .item-hero .item-ico { width: 84px; height: 84px; }
@@ -270,7 +270,8 @@ img { display: block; max-width: 100%; }
   width: 78px; height: 96px; object-fit: cover; object-position: center 10%;
   border-radius: 6px; background: #e8dcc8;
 }
-.fighter.foe img, .fighter.foe .glyph { object-position: center 42%; margin-left: auto; }
+.fighter.foe img, .fighter.foe .glyph { object-position: center bottom; margin-left: auto; }
+.fighter.foe img { object-fit: contain; background: transparent; border-radius: 0; }
 .glyph {
   display: flex; align-items: center; justify-content: center;
   font-family: var(--serif); font-size: 32px; color: var(--ink-2);
@@ -311,6 +312,14 @@ img { display: block; max-width: 100%; }
   max-height: calc(100% - 8px); overflow: auto;
 }
 .place-art { width: 100%; height: 168px; object-fit: cover; object-position: center 42%; display: block; border: 1px solid var(--line); border-radius: 8px; margin: 0 0 10px; background: #efe6d4; }
+.room-with-npc { position: relative; margin: 0 0 10px; }
+.room-with-npc .place-art { margin: 0; }
+.room-with-npc .npc-bust {
+  position: absolute; left: 8px; bottom: 0; height: 158px; width: auto; max-width: 52%;
+  object-fit: contain; object-position: left bottom; pointer-events: none;
+}
+.npc-bust-wrap { display: flex; justify-content: center; margin: 0 0 8px; }
+.npc-bust-wrap .npc-bust { height: 176px; width: auto; max-width: 78%; object-fit: contain; background: transparent; }
 .foe-svg { width: 78px; height: 96px; border-radius: 6px; display: block; margin-left: auto; }
 .sheet h3 { font-family: var(--serif); font-size: 18px; letter-spacing: 0.12em; margin: 0 0 8px; font-weight: 600; }
 .kicker { font-size: 12px; letter-spacing: 0.22em; color: var(--cinnabar); margin-bottom: 4px; }
