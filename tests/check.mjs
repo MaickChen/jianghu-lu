@@ -707,6 +707,15 @@ assert(Math.abs(weightAt6 - 3.32) < 0.001, "danger ground still raises the card 
 assert(weightAt7 < weightAt6, "luck 7 must not weigh that card more than luck 6 (" + weightAt7 + " vs " + weightAt6 + ")");
 assert(weightSafe === sinkhole.weight, "luck 6 on a level road leaves the card alone, got " + weightSafe);
 
+assert(JH.STAGES.map((s) => s.name).join("、") === "入门、小成、融会、登堂、破境、宗师", "six preview looks");
+assert(JH.stageOf(0) === 1 && JH.stageOf(1) === 2 && JH.stageOf(2) === 3, "early realms keep their portraits");
+assert(JH.stageOf(3) === 4 && JH.stageOf(4) === 5 && JH.stageOf(5) === 6, "later realms are their own looks");
+["登堂", "破境", "宗师"].forEach((name) => {
+  const stage = JH.STAGES.find((s) => s.name === name);
+  assert(stage && stage.img === "img/stage-3.jpg", name + " reuses the third portrait");
+  assert(stage && fs.existsSync(path.join(root, stage.img)), name + " portrait file");
+});
+
 Object.keys(JH.PLACES).forEach((id) => {
   const html = JH.placeArt(id);
   const m = html.match(/src="([^"]+)"/);

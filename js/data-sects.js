@@ -443,7 +443,10 @@ JH.REALM_REQ = [
 JH.STAGES = [
   { id: 1, name: "入门", img: "img/stage-1.jpg" },
   { id: 2, name: "小成", img: "img/stage-2.jpg" },
-  { id: 3, name: "融会", img: "img/stage-3.jpg" }
+  { id: 3, name: "融会", img: "img/stage-3.jpg" },
+  { id: 4, name: "登堂", img: "img/stage-3.jpg" },
+  { id: 5, name: "破境", img: "img/stage-3.jpg" },
+  { id: 6, name: "宗师", img: "img/stage-3.jpg" }
 ];
 
 JH.TIME_NAMES = ["清晨", "正午", "黄昏", "深夜"];

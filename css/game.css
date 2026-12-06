@@ -464,8 +464,14 @@ img { display: block; max-width: 100%; }
 }
 .prof .pv { font-family: var(--serif); font-size: 15px; fill: #1a1410; font-weight: 600; }
 .prof .pk { font-size: 11px; fill: #7a6e62; letter-spacing: 0.12em; }
-.sheet .stage-switch { margin: 4px 0 10px; }
-.sheet .stage-card img { height: 108px; object-position: center 10%; }
-.sheet .stage-card span { font-size: 12px; padding: 6px 0 7px; }
+.sheet .stage-switch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+.sheet .stage-card { flex: none; width: auto; max-width: none; min-width: 0; }
+.sheet .stage-card img { height: 92px; width: 100%; object-fit: cover; object-position: center 12%; }
+.sheet .stage-card span { font-size: 12px; letter-spacing: 0.04em; padding: 5px 2px 6px; }
 .bag-head { display: flex; justify-content: center; align-items: baseline; gap: 10px; }
 .bag-n { letter-spacing: 0.06em; }

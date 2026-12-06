@@ -128,9 +128,11 @@ JH.sectStyle = function (state) {
 };
 
 JH.stageOf = function (realm) {
-  if (realm <= 0) return 1;
-  if (realm === 1) return 2;
-  return 3;
+  var n = (realm | 0) + 1;
+  if (n < 1) n = 1;
+  var max = JH.STAGES && JH.STAGES.length ? JH.STAGES.length : 6;
+  if (n > max) n = max;
+  return n;
 };
 
 JH.mpCost = function (skill) {
