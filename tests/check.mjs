@@ -690,6 +690,23 @@ const luckyRoad = fightRate(18, 400);
 const thinRoad = fightRate(2, 400);
 assert(luckyRoad < thinRoad - 0.08, "福缘 lowers roadside fights " + luckyRoad + " vs " + thinRoad);
 
+const sinkhole = JH.EVENTS.find((e) => e.id === "c-sinkhole");
+const thinDanger = JH.newGame({ name: "薄", gender: "male" });
+thinDanger.attrs.luck = 6;
+thinDanger.realm = 0;
+thinDanger.place = "sanctum";
+const ctxLuck6 = JH.eventContext(thinDanger, null);
+const weightAt6 = JH.eventWeight(sinkhole, ctxLuck6);
+thinDanger.attrs.luck = 7;
+const weightAt7 = JH.eventWeight(sinkhole, JH.eventContext(thinDanger, null));
+thinDanger.place = "town";
+thinDanger.attrs.luck = 6;
+const weightSafe = JH.eventWeight(sinkhole, JH.eventContext(thinDanger, null));
+assert(ctxLuck6.luckBias === 0 && ctxLuck6.overDanger === 3, "luck 6 in sanctum is zero bias over danger");
+assert(Math.abs(weightAt6 - 3.32) < 0.001, "danger ground still raises the card at luck 6, got " + weightAt6);
+assert(weightAt7 < weightAt6, "luck 7 must not weigh that card more than luck 6 (" + weightAt7 + " vs " + weightAt6 + ")");
+assert(weightSafe === sinkhole.weight, "luck 6 on a level road leaves the card alone, got " + weightSafe);
+
 Object.keys(JH.PLACES).forEach((id) => {
   const html = JH.placeArt(id);
   const m = html.match(/src="([^"]+)"/);

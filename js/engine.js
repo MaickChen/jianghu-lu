@@ -1191,14 +1191,15 @@ function eventWeight(e, ctx) {
   if (!ctx.relax && e.enemyTags && e.enemyTags.some(function (t) { return ctx.enemyTags.indexOf(t) >= 0; })) w *= 2.2;
   if (e.time != null && e.time === ctx.time) w *= 1.5;
   var bias = ctx.luckBias || 0;
-  if (bias && (e.pool === "life" || e.pool === "combat")) {
+  if ((bias || ctx.overDanger) && (e.pool === "life" || e.pool === "combat")) {
     var tone = eventTone(e);
-    if (tone === "danger") w *= Math.max(0.55, 1 - bias * 2.5);
-    else if (tone === "fortune") w *= 1 + bias * 2.5;
+    if (bias && tone === "danger") w *= Math.max(0.55, 1 - bias * 2.5);
+    else if (bias && tone === "fortune") w *= 1 + bias * 2.5;
     if (tone === "danger" && ctx.overDanger) w *= 1 + ctx.overDanger * 0.22 * Math.max(0.45, 1 - bias * 4);
   }
   return w;
 }
+JH.eventWeight = eventWeight;
 
 function toneOf(effects) {
   if (!effects) return 0;
