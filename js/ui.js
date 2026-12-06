@@ -1015,10 +1015,13 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var proving = ((state.realm | 0) + 1) === visit.realm;
     var done = JH.visitDone ? JH.visitDone(state, id) : !!(state.flags && state.flags["realm-visit:" + id]);
     var num = proving && JH.realmNumbers ? JH.realmNumbers(state) : null;
-    var blocked = num && !num.ok;
+    var blocked = num && !num.ok && !num.shortcut;
     var lead = done
       ? (proving ? "印证已经做了。回门派就能进这一境。" : (visit.again || "你已经在这里站过。"))
       : (proving ? (visit.proveLead || visit.lead) : visit.lead);
+    if (proving && !done && num && num.shortcut && !num.ok) {
+      lead = "数字还差一点。邪血晶跳得过这一截，跳不过印证本身。";
+    }
     if (blocked) lead += "还差：" + num.missing.join("，") + "。";
     var buttons = done || blocked
       ? [{ id: "close", label: "告辞", primary: true }]

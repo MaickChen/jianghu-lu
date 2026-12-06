@@ -193,7 +193,7 @@ JH.PLACES = {
     id: "slope",
     name: "官道北坡",
     desc: "坡上视野开阔。一块青石刻着「北上苍莽」，字已经被风雨磨淡。西面的林子比官道凶得多。东边的崖是剑岳，跟岭上的观不是同一座山。",
-    tags: ["wild", "road", "low"], danger: 0, rec: "入门",
+    tags: ["wild", "road", "slope", "low"], danger: 0, rec: "入门",
     exits: [
       { dir: "南", to: "road", label: "官道" },
       { dir: "西", to: "woods", label: "苍莽林" },

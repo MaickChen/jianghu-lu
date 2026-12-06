@@ -203,7 +203,7 @@ function gainExp(state, n) {
     var nextVisit = JH.proveVisit ? JH.proveVisit(state) : null;
     if (nextVisit && JH.realmNumbers && !(state.flags && (state.flags["realm-prove:" + nextVisit.id] || state.flags["realm-visit:" + nextVisit.id]))) {
       var nums = JH.realmNumbers(state);
-      var close = nums.req && state.level >= Math.max(1, nums.req.level - 1);
+      var close = nums.shortcut || (nums.req && state.level >= Math.max(1, nums.req.level - 1));
       if (close && !(state.flags && state.flags["realm-level-said:" + nextVisit.id])) {
         if (!state.flags) state.flags = {};
         state.flags["realm-level-said:" + nextVisit.id] = 1;
@@ -432,7 +432,11 @@ JH.gateLine = function (state) {
   var req = info.req;
   var bits = "下一境" + info.next + "要等级 " + req.level + "、心法 " + req.nei + " 层、心性 " + req.will;
   if (req.item && JH.ITEMS[req.item]) bits += "、" + JH.ITEMS[req.item].name;
-  if (info.prove && !info.proved) bits += "。先到" + JH.placeName(state, info.prove.place) + "的" + info.prove.name + "印证，数字够了才能进";
+  if (info.prove && !info.proved) {
+    bits += "。先到" + JH.placeName(state, info.prove.place) + "的" + info.prove.name + "印证";
+    if (info.shortcut) bits += "。邪物跳得过数字，跳不过这一步";
+    else bits += "，数字够了才能进";
+  }
   else if (info.prove && info.proved && info.ok) bits += "。印证已经做了，可以进";
   else if (info.prove && info.proved) bits += "。印证已经做了";
   return bits + "。";
@@ -581,13 +585,17 @@ JH.realmVisitById = function (id) {
   return found;
 };
 
+JH.canProve = function (state) {
+  var num = JH.realmNumbers(state);
+  return !!(num && (num.ok || num.shortcut));
+};
+
 JH.realmVisitVisible = function (state, visit) {
   if (!state || !visit) return false;
   var realm = state.realm | 0;
   if (realm >= visit.realm) return true;
   if (realm + 1 !== visit.realm) return false;
-  var num = JH.realmNumbers(state);
-  return !!num.ok;
+  return JH.canProve(state);
 };
 
 JH.realmAct = function (state, id, choiceId) {
@@ -604,7 +612,7 @@ JH.realmAct = function (state, id, choiceId) {
   }
   if (proving) {
     var num = JH.realmNumbers(state);
-    if (!num.ok) return { ok: false, text: "印证还早。" + (num.missing || []).join("，") };
+    if (!num.ok && !num.shortcut) return { ok: false, text: "印证还早。" + (num.missing || []).join("，") };
   }
   var choice = (visit.choices || []).filter(function (c) { return c.id === choiceId; })[0];
   if (!choice) return { ok: false, text: "你没有选。" };

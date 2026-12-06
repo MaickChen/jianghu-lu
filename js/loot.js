@@ -179,11 +179,23 @@ function placeNamedGear(state) {
   var place = JH.PLACES && JH.PLACES[state.place];
   var tags = (place && place.tags) || [];
   var table = JH.PLACE_NAMED_GEAR || {};
-  for (var i = 0; i < tags.length; i++) {
-    var id = table[tags[i]];
-    if (id && JH.ITEMS[id]) return id;
-  }
-  return null;
+  var rank = {
+    creek: 1, water: 2, forest: 2, deepwood: 2, slope: 2,
+    ravine: 2, waste: 2, fort: 2, forbid: 2, ruin: 2,
+    road: 5, wild: 6
+  };
+  var best = null;
+  var bestRank = 99;
+  tags.forEach(function (tag) {
+    var id = table[tag];
+    if (!id || !JH.ITEMS[id]) return;
+    var n = rank[tag] == null ? 4 : rank[tag];
+    if (n < bestRank) {
+      bestRank = n;
+      best = id;
+    }
+  });
+  return best;
 }
 
 function rollAffix(level, used) {
