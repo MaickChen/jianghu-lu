@@ -635,6 +635,60 @@ const oldPath = JH.normalize({ name: "旧道", hp: 30, mp: 10, place: "path", vi
 assert(oldPath.ok && oldPath.state.place === "path" && !oldPath.state.visiting, "old path save stays on the road");
 const oldTown = JH.normalize({ name: "旧镇", hp: 30, mp: 10, place: "town", bag: [{ id: "yao", qty: 1 }] });
 assert(oldTown.ok && oldTown.state.place === "town" && JH.itemQty(oldTown.state, "yao") === 1, "old town save still loads");
+assert(oldTown.state.attrs.luck === 10, "old save defaults 福缘 to 10");
+const keptLuck = JH.normalize({ name: "有缘", hp: 40, mp: 20, attrs: { str: 12, luck: 15 } });
+assert(keptLuck.ok && keptLuck.state.attrs.luck === 15 && keptLuck.state.attrs.will === 10, "explicit 福缘 is kept and missing attrs still default");
+const born = JH.newGame({ name: "青行", gender: "male" });
+assert(born.attrs.luck === 10, "new game 福缘 starts at 10");
+assert(JH.luckBias(born) > 0.03 && JH.luckBias(born) < 0.05, "luck 10 is a small road tilt " + JH.luckBias(born));
+born.attrs.luck = 2;
+assert(JH.luckBias(born) < 0, "low 福缘 tilts the other way");
+
+function outcomeRate(luck, n) {
+  let good = 0;
+  const s = JH.newGame({ name: "测", gender: "male" });
+  s.attrs.luck = luck;
+  s.hp = 80;
+  const ev = {
+    id: "t-luck",
+    pool: "life",
+    choices: [{
+      id: "a",
+      outcomes: [
+        { w: 50, text: ["顺"], effects: { copper: 5 } },
+        { w: 50, text: ["凶"], effects: { hp: -5 } }
+      ]
+    }]
+  };
+  for (let i = 0; i < n; i++) {
+    const before = s.copper;
+    JH.resolveChoice(s, ev, "a");
+    if (s.copper > before) good += 1;
+    s.copper = before;
+    s.hp = 80;
+  }
+  return good / n;
+}
+const luckyOut = outcomeRate(18, 500);
+const thinOut = outcomeRate(2, 500);
+assert(luckyOut > thinOut + 0.08, "福缘 shifts outcome weights " + luckyOut + " vs " + thinOut);
+
+function fightRate(luck, n) {
+  let fights = 0;
+  const s = JH.newGame({ name: "探", gender: "male" });
+  s.attrs.luck = luck;
+  s.place = "road";
+  for (let i = 0; i < n; i++) {
+    const ex = JH.explore(s);
+    if (ex.type === "fight") fights += 1;
+    s.bag = s.bag.filter((row) => row.id === "blade-iron" || row.id === "cloth" || row.id === "yao");
+    s.copper = 40;
+  }
+  return fights / n;
+}
+const luckyRoad = fightRate(18, 400);
+const thinRoad = fightRate(2, 400);
+assert(luckyRoad < thinRoad - 0.08, "福缘 lowers roadside fights " + luckyRoad + " vs " + thinRoad);
 
 Object.keys(JH.PLACES).forEach((id) => {
   const html = JH.placeArt(id);
