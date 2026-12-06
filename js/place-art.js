@@ -1,10 +1,13 @@
 var JH = globalThis.JH || (globalThis.JH = {});
 
 (function () {
-  var PLACES = {
-    gate: 1, path: 1, backhill: 1, town: 1, road: 1, forest: 1, slope: 1,
-    woods: 1, valley: 1, temple: 1, ferry: 1, waste: 1, fort: 1, ravine: 1,
-    forbid: 1, sanctum: 1
+  var FILE = {
+    gate: "gate", path: "path", backhill: "backhill", town: "town", road: "road",
+    forest: "forest", slope: "slope", woods: "woods", valley: "valley", temple: "temple",
+    ferry: "ferry", waste: "waste", fort: "fort", ravine: "ravine", forbid: "forbid",
+    sanctum: "sanctum", court: "court", chanroad: "slope", chanwu: "gate",
+    southroad: "road", jinding: "jinding", qingwei: "qingwei", jianyue: "jianyue",
+    biyu: "biyu", duzhao: "duzhao", liehuo: "liehuo", yunhe: "yunhe", youling: "youling"
   };
   var ROOMS = { clinic: 1, smith: 1, inn: 1 };
 
@@ -13,7 +16,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
   }
 
   JH.placeArt = function (id) {
-    return picture(PLACES[id] ? id : "road");
+    return picture(FILE[id] || "road");
   };
 
   JH.roomArt = function (id) {

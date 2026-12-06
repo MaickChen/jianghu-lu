@@ -111,9 +111,10 @@ img { display: block; max-width: 100%; }
   letter-spacing: 0.28em;
   margin: 8px 0 4px;
 }
-.exits { display: flex; gap: 8px; }
+.exits { display: flex; flex-wrap: wrap; gap: 8px; }
 .exit {
-  flex: 1;
+  flex: 1 1 calc(50% - 8px);
+  max-width: calc(50% - 4px);
   min-height: 52px;
   border: 1px solid var(--line-strong);
   background: var(--paper-2);

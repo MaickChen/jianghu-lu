@@ -2,6 +2,40 @@ var JH = globalThis.JH || (globalThis.JH = {});
 
 JH.SECT_ORDER = ["chanwu", "qingwei", "jianyue", "yunyou", "youling", "duzhao", "liehuo", "biyu", "yunhe", "jinding"];
 
+JH.SECT_HOME = {
+  yunyou: "court",
+  chanwu: "chanwu",
+  jinding: "jinding",
+  qingwei: "qingwei",
+  jianyue: "jianyue",
+  biyu: "biyu",
+  duzhao: "duzhao",
+  liehuo: "liehuo",
+  yunhe: "yunhe",
+  youling: "youling"
+};
+
+JH.RIVALS = {
+  chanwu: { liehuo: "deadly" },
+  jinding: { liehuo: "deadly", jianyue: "contest" },
+  liehuo: { chanwu: "deadly", jinding: "deadly" },
+  yunyou: { duzhao: "feud" },
+  duzhao: { yunyou: "feud", yunhe: "accounts" },
+  qingwei: { youling: "grudge" },
+  youling: { qingwei: "grudge" },
+  yunhe: { duzhao: "accounts" },
+  jianyue: { jinding: "contest" }
+};
+
+JH.RIVAL_FOE = {
+  liehuo: { monster: "rival-fire", name: "烈火弟子" },
+  chanwu: { monster: "rival-monk", name: "禅武弟子" },
+  jinding: { monster: "rival-nun", name: "金顶弟子" },
+  duzhao: { monster: "rival-poison", name: "毒沼弟子" },
+  yunyou: { monster: "rival-palm", name: "云游弟子" },
+  jianyue: { monster: "rival-sword", name: "剑岳弟子" }
+};
+
 function logs(atk, skill, skillHigh, miss, dodge, hurt) {
   return { atk: atk, skill: skill, skillHigh: skillHigh, miss: miss, dodge: dodge, hurt: hurt };
 }
@@ -18,8 +52,8 @@ JH.SECTS = {
     weights: { str: 1.4, agi: 0.85, con: 1.25, will: 1.15, int: 0.9 },
     keywords: ["轰", "架", "金身"],
     gateName: "禅武院山门",
-    gateDesc: "山门前两棵老松压着石阶。下山便是青石镇，师父让你先在人间把架子站稳。",
-    backDesc: "后山有一排木人桩，桩上的坑都是师兄们砸出来的。",
+    gateDesc: "山门前两棵老松压着石阶。这条山路从镇北绕了两道弯才到，不是镇口一步的事。慧空禅师让你先把架子站稳。",
+    backDesc: "后山有一排木人桩，桩上的坑都是师兄们砸出来的。下去是山路，不是市集。",
     intro: "院中先练桩，再练拳与棍。劲要从脚底起来，不图快。",
     logs: logs(
       ["你沉腰坐胯，一拳轰在{foe}胸口，拳风把尘土都掀起来。", "禅杖横架，你顺势砸下，杖头正中{foe}肩骨。", "你以金身护住门户，再进半步，一击短而沉。"],
@@ -41,8 +75,8 @@ JH.SECTS = {
     weights: { str: 0.8, agi: 1.2, con: 1.0, will: 1.15, int: 1.25 },
     keywords: ["化", "粘", "卸"],
     gateName: "清微观山门",
-    gateDesc: "观门静得很。石阶上的苔是湿的。下山便是青石镇，道长说先去人间把柔劲用熟。",
-    backDesc: "后山有一块平石，是观里推手的地方，石面被掌心磨得发亮。",
+    gateDesc: "观门在官道东北的东岭上，石阶的苔是湿的。这不是剑岳那座崖。玄清道长说，柔劲要在岭上用熟。",
+    backDesc: "后山有一块平石，是观里推手的地方，石面被掌心磨得发亮。岭下是官道，风从东面来。",
     intro: "先养息，再推手。力不从自己身上起，从对方身上借。",
     logs: logs(
       ["你以掌心去化{foe}的来势，只轻轻一粘，那股力就偏了。", "剑身一卸，你贴着{foe}的攻势转了半圈，刃已在侧。", "你不争先手，粘住{foe}的腕，把劲化到空处。"],
@@ -64,8 +98,8 @@ JH.SECTS = {
     weights: { str: 1.0, agi: 1.3, con: 0.9, will: 0.95, int: 1.2 },
     keywords: ["破", "拆", "无招"],
     gateName: "剑岳山门",
-    gateDesc: "山门开在崖边，风一过，剑穗就响。下山便是青石镇。沈孤崖说，剑可以险，心不能乱。",
-    backDesc: "后山就是练剑的崖。石上有许多只划了一半的剑痕。",
+    gateDesc: "山门开在北坡东边的崖上，风一过，剑穗就响。崖是另一座山，不跟清微的东岭挨着。沈孤崖说，剑可以险，心不能乱。",
+    backDesc: "后山就是练剑的崖。石上有许多只划了一半的剑痕。回去是北坡，不是镇里。",
     intro: "拆招是本分。把招拆开，才知道哪里能破，哪里该收。",
     logs: logs(
       ["你一剑走险，专破{foe}的旧势，刃光又薄又快。", "你边打边拆，{foe}的攻势被你拆得支离破碎。", "这一剑已近无招，只剩一个破字，直取{foe}空门。"],
@@ -87,8 +121,8 @@ JH.SECTS = {
     weights: { str: 1.45, agi: 0.9, con: 1.25, will: 1.05, int: 0.75 },
     keywords: ["龙", "砸", "棒影"],
     gateName: "云游帮聚义处",
-    gateDesc: "聚义处不是深山，就在青石镇外的一片敞院。洪铁掌说，帮里的人先学会砸，再学会走。",
-    backDesc: "后院石锁一排，掌印深深陷进石头里。",
+    gateDesc: "聚义处就在青石镇西市后面的敞院里。石锁、酒碗、来往的脚夫。洪铁掌说，帮里的人先学会砸，再学会走。这里不收别人的山门。",
+    backDesc: "后院石锁一排，掌印深深陷进石头里。出了院门就是青石镇的街。",
     intro: "没有别派心法。内劲都在掌上，一掌一掌砸实。",
     logs: logs(
       ["你一掌砸出，掌风如龙抬头，正中{foe}前胸。", "青竹棒甩开，棒影叠了三层，{foe}被逼得连退。", "你沉掌下砸，像把一条龙按进{foe}的攻势里。"],
@@ -110,8 +144,8 @@ JH.SECTS = {
     weights: { str: 0.8, agi: 1.4, con: 0.85, will: 1.05, int: 1.15 },
     keywords: ["影", "针", "连环"],
     gateName: "幽陵寒居",
-    gateDesc: "寒居藏在背阴的坡上，石床终年是凉的。出谷便能到青石镇。冷无痕不多说话。",
-    backDesc: "后山的风比别处更冷。一块寒玉半埋在土里，靠近就起鸡皮。",
+    gateDesc: "寒居藏在苍莽林背阴的坡里，石床终年是凉的。路口没有牌子。冷无痕不多说话，也不把这地方写给人看。",
+    backDesc: "后山的风比别处更冷。一块寒玉半埋在土里，靠近就起鸡皮。出去仍是那片林。",
     intro: "剑要轻，心要冷。针影与软索，都是为了不给对方第二息。",
     logs: logs(
       ["你身形一闪，只剩一抹影，剑尖如针，点在{foe}的间隙上。", "软剑连环递出，一刺未完，第二刺已经到了。", "你绕到{foe}侧后，针一样的剑尖连点三处。"],
@@ -133,8 +167,8 @@ JH.SECTS = {
     weights: { str: 1.1, agi: 1.0, con: 0.95, will: 0.75, int: 1.25 },
     keywords: ["毒", "蚀", "萎"],
     gateName: "毒沼寨门",
-    gateDesc: "寨门外面就是一潭发绿的水。再往外走，半日可到青石镇。镇上的人闻到你的袖子就会皱眉。",
-    backDesc: "后山架着一口小鼎，鼎边的草都黄了。",
+    gateDesc: "寨门外面是一潭发绿的水，在雁门荒原西边。风把甜腥送到荒草里。万蛊子把寨安在这里，因为镇上的人闻到这种袖子就会皱眉。",
+    backDesc: "后山架着一口小鼎，鼎边的草都黄了。东边才是荒原。",
     intro: "正道嫌慢。这里用毒把经脉蚀开，快，也伤自己。",
     logs: logs(
       ["你一掌拍上，毒劲渗进{foe}的伤口，那一块皮肉慢慢萎下去。", "蚀脉的劲顺着掌心出去，{foe}的动作忽然滞了一滞。", "掌风带着甜腥，{foe}中了毒，呼吸已经乱了。"],
@@ -156,8 +190,8 @@ JH.SECTS = {
     weights: { str: 1.3, agi: 1.05, con: 0.9, will: 0.8, int: 1.15 },
     keywords: ["挪", "震", "炽"],
     gateName: "烈火教外坛",
-    gateDesc: "外坛的铜炉昼夜不熄。出了这道门，就是往青石镇的土路。焰无极说，火要压住，才算你的。",
-    backDesc: "后山有一块被烧黑的石台，是强练秘卷的地方。",
+    gateDesc: "外坛的铜炉昼夜不熄，就在禁地外围的西侧。再往东是刻着旧禁的林子，不是镇上的土路。焰无极说，火要压住，才算你的。",
+    backDesc: "后山有一块被烧黑的石台，是强练秘卷的地方。出去就是禁地外围。",
     intro: "先学挪劲，再把炽气压进兵刃。快，而且烫。",
     logs: logs(
       ["你把来劲一挪，炽气顺刀震出，{foe}被烫得一缩。", "刀身上的火光一震，你劈在{foe}的空门上。", "你不硬接，挪开半步，炽热的刀风已经扫过{foe}。"],
@@ -179,8 +213,8 @@ JH.SECTS = {
     weights: { str: 0.75, agi: 1.15, con: 0.95, will: 1.05, int: 1.5 },
     keywords: ["虚实", "箫", "阵"],
     gateName: "碧屿码头",
-    gateDesc: "码头边停着一条窄船。沈碧落住在水上的小楼里。顺着河岸走，能到青石镇。",
-    backDesc: "后山用石子摆着一座残阵，风过的时候像有人在吹箫。",
+    gateDesc: "窄船停在水上楼边。这里走陆路到不了，只能从清溪或北渡摇过来。沈碧落住在水上。",
+    backDesc: "后山用石子摆着一座残阵，风过的时候像有人在吹箫。离开要再上船。",
     intro: "步位就是阵。箫声一乱，对手就分不清哪一脚是实的。",
     logs: logs(
       ["你按阵位踏出一步，虚实一换，掌已经印在{foe}肩上。", "箫声忽然拔高，{foe}的耳朵一乱，你的掌到了。", "你以阵法逼开{foe}的去路，虚处是空的，实处才下手。"],
@@ -202,8 +236,8 @@ JH.SECTS = {
     weights: { str: 0.85, agi: 1.35, con: 0.95, will: 1.3, int: 1.1 },
     keywords: ["闪", "锁", "引"],
     gateName: "云鹤谷口",
-    gateDesc: "谷口常有薄雾。鹤无尘站在石上，像随时会走。出谷的路，通向青石镇。",
-    backDesc: "后山一条小溪，是谷里纳息的地方，脚步踩上去几乎没有声音。",
+    gateDesc: "谷口的雾不散。鹤无尘站在石上，像随时会走。这地方不在任何名录上。雾不开，外面的人找不到。",
+    backDesc: "后山一条小溪，是谷里纳息的地方，脚步踩上去几乎没有声音。雾还在谷口外面。",
     intro: "先把气纳回来，再谈出手。能闪，才能锁，能锁，才能引。",
     logs: logs(
       ["你脚下微微一闪，已经绕到{foe}身侧，顺手锁住它的攻势。", "你不正面接，先引{foe}扑空，再一记擒拿锁上。", "折梅擒拿手递出，你锁住{foe}的前肢，力道往旁边一引。"],
@@ -225,8 +259,8 @@ JH.SECTS = {
     weights: { str: 1.0, agi: 1.2, con: 1.0, will: 1.35, int: 1.05 },
     keywords: ["决", "凛", "斩"],
     gateName: "金顶庵山门",
-    gateDesc: "山门白墙很干净。静念师太允许俗家弟子住外院。下山便是青石镇，戒律却跟着你。",
-    backDesc: "后山有一处石坪，是庵中练剑的地方，地上没有多余的脚印。",
+    gateDesc: "白墙很干净，在镇南土路的尽头。静念师太允许俗家弟子住外院。戒律跟着你。路是往南的，不跟镇北的山道混在一处。",
+    backDesc: "后山有一处石坪，是庵中练剑的地方，地上没有多余的脚印。北面那条短土路才回得了青石镇。",
     intro: "剑要决，心要凛。功课做完，那一斩才干净。",
     logs: logs(
       ["你一剑很决，刃光凛凛，斩在{foe}露出的空门上。", "断念剑法展开，你不犹豫，一斩下去，{foe}的势被切断。", "你心念一凛，剑走直线，这一斩又快又干净。"],

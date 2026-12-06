@@ -285,6 +285,10 @@ JH.joinCheck = function (state, sectId) {
     if ((state.rep || 0) < needRep) missing.push("声望尚不足（" + state.rep + "/" + needRep + "）");
   }
   if (req.trial && !(state.trials && state.trials[sectId])) missing.push("尚未通过试炼（" + req.trialName + "）");
+  if (JH.doorStance) {
+    var stance = JH.doorStance(state, sectId);
+    if (stance && stance.block) missing.push(stance.line);
+  }
   if (state.sect && sect.internal) {
     var blocked = conflictsWith(state, sect.internal);
     if (blocked) missing.push("与已学的" + blocked + "相冲");
@@ -541,13 +545,116 @@ JH.nearbyOf = function (state) {
   return list;
 };
 
+JH.doorStance = function (state, sectId) {
+  if (!state || !sectId || !JH.SECTS[sectId]) return null;
+  if (state.sect === sectId) return null;
+  var rank = { contest: 1, accounts: 2, grudge: 3, feud: 4, deadly: 5 };
+  var best = null;
+  function consider(level) {
+    if (!level || !rank[level]) return;
+    if (!best || rank[level] > rank[best]) best = level;
+  }
+  var rivals = JH.RIVALS || {};
+  if (state.sect && rivals[state.sect]) consider(rivals[state.sect][sectId]);
+  var flags = state.flags || {};
+  Object.keys(rivals).forEach(function (id) {
+    if (!flags["side:" + id]) return;
+    if (rivals[id]) consider(rivals[id][sectId]);
+  });
+  if (flags["bar:" + sectId]) consider("feud");
+  if (flags["bar-hard:" + sectId]) consider("deadly");
+  if (!best) return null;
+  var copy = {
+    deadly: { block: true, level: "deadly", line: "以你现在的门派，这里会很疼。" },
+    feud: { block: true, level: "feud", line: "这里的人认得你的来路，不请你进去。" },
+    grudge: { block: true, level: "grudge", line: "旧怨还在。他们不会在门口动手，这扇门也不会为你开。" },
+    accounts: { block: true, level: "accounts", line: "旧账没清。他们不跟你打，也不收你。" },
+    contest: { block: false, level: "contest", line: "剑上的高低可以比。这不是血仇。" }
+  };
+  return copy[best];
+};
+
+JH.placeSect = function (id) {
+  var p = placeOf(id);
+  return p && p.sectId ? p.sectId : null;
+};
+
+JH.exitsOf = function (id, state) {
+  var p = placeOf(id);
+  if (!p) return [];
+  var list = typeof p.exits === "function" ? p.exits(state || {}) : (p.exits || []);
+  return list.filter(function (e) {
+    if (!e || !e.to) return false;
+    if (e.hidden && !(state && state.flags && state.flags[e.hidden])) return false;
+    if (e.needSect && (!state || state.sect !== e.needSect)) return false;
+    return true;
+  });
+};
+
+JH.gateBlurb = function (state, id) {
+  var sect = JH.SECTS[id];
+  if (!sect) return "";
+  var stance = JH.doorStance(state, id);
+  var tail;
+  if (state.sect === id) tail = "你已经是这里的人。";
+  else if (stance && stance.block) tail = stance.line;
+  else {
+    var check = JH.joinCheck(state, id);
+    tail = check.ok ? "守门人打量了你一会儿，点头道：门槛，你够了。" : "守门人摇头：" + check.missing.join("；") + "。";
+    if (stance && stance.line) tail = stance.line + tail;
+  }
+  var text = state.sect === id ? sect.gateDesc : String(sect.gateDesc).split("师父").join("守门人");
+  return text + tail;
+};
+
+JH.gateNearby = function (state, id) {
+  var sect = JH.SECTS[id];
+  if (!sect) return [];
+  var home = [];
+  if (state.sect === id) {
+    home.push({ kind: "npc", id: "master", name: "师父·" + sect.master, tag: "请安" });
+    if (id === "jianyue") home.push({ kind: "npc", id: "guqingheng", name: "顾清衡", tag: "剑" });
+    if (id === "qingwei") home.push({ kind: "npc", id: "xuanzheng", name: "玄正", tag: "名门" });
+    return home;
+  }
+  var stance = JH.doorStance(state, id);
+  var rows = [];
+  if (id === "jianyue") rows.push({ kind: "npc", id: "guqingheng", name: "顾清衡", tag: "剑" });
+  if (id === "qingwei") rows.push({ kind: "npc", id: "xuanzheng", name: "玄正", tag: "名门" });
+  var foe = JH.RIVAL_FOE && JH.RIVAL_FOE[id];
+  if (stance && foe && (stance.level === "deadly" || stance.level === "feud" || stance.level === "contest")) {
+    var tag = stance.level === "contest" ? "比剑" : (stance.level === "deadly" ? "敌对" : "寻仇");
+    rows.push({ kind: "enemy", monster: foe.monster, name: foe.name, tag: tag });
+  }
+  rows.push({ kind: "npc", id: "gatekeeper", name: "守门人", tag: stance && stance.block ? "拒绝" : "问门槛" });
+  if (stance && stance.block) return rows;
+  var join = JH.JOIN[id];
+  var check = JH.joinCheck(state, id);
+  if (join && join.trial && !(state.trials && state.trials[id])) rows.push({ kind: "trial", id: id, name: "接受试炼", tag: "试炼" });
+  if (check.ok) rows.push({ kind: "join", id: id, name: "请求拜师", tag: "拜师" });
+  return rows;
+};
+
+JH.followTrace = function (state, id) {
+  var t = JH.TRACES && JH.TRACES[id];
+  if (!t) return { ok: false, text: "这里没有特别的痕迹。" };
+  if (!state.flags) state.flags = {};
+  if (state.flags[t.flag]) return { ok: true, text: t.again || "这条路你已经认得。" };
+  state.flags[t.flag] = 1;
+  return { ok: true, text: t.text };
+};
+
 JH.travel = function (state, to) {
   if (state.dead) return { ok: false, text: "这一世已经结束了。" };
-  if (to === "backhill" && state.sect !== (state.visiting || state.sect)) {
-    return { ok: false, text: "守门人拦住你：「后山不对外开放。不够格，或还没拜师，就请回山道。」" };
+  if (to === "gate") {
+    var legacy = state.visiting || state.sect;
+    to = (legacy && JH.SECT_HOME && JH.SECT_HOME[legacy]) || "path";
   }
-  if (to === "backhill" && !state.sect) return { ok: false, text: "守门人拦住你：「这不是你的后山。」" };
-  if (to === "gate" && !state.visiting && state.sect) state.visiting = state.sect;
+  if (to === "backhill") {
+    var home = state.sect && JH.SECT_HOME && JH.SECT_HOME[state.sect];
+    if (!state.sect || !home) return { ok: false, text: "这不是你的后山。" };
+    if (state.place !== "backhill" && state.place !== home) return { ok: false, text: "守门人拦住你：「后山不对外开放。」" };
+  }
   var p = placeOf(to);
   if (!p) return { ok: false, text: "那边没有路。" };
   state.place = to;
@@ -562,12 +669,20 @@ JH.travel = function (state, to) {
     }
     if (state.status.cold > 0) state.status.cold -= 1;
   }
+  state.visiting = p.sectId || null;
   var name = JH.placeName(state, to);
   JH.pushLog(state, "你到了" + name + "。");
   var warn = null;
+  var stance = p.sectId && JH.doorStance(state, p.sectId);
+  if (stance && stance.level === "deadly") warn = "以你现在的门派，这里会很疼。";
+  else if (stance && stance.block && !state.flags["warned:door:" + to]) {
+    state.flags["warned:door:" + to] = 1;
+    warn = stance.line;
+  }
   if ((p.danger || 0) > state.realm && !state.flags["warned:" + to]) {
     state.flags["warned:" + to] = 1;
-    warn = "此处凶险，以你现在的境界硬闯会很疼。推荐" + (p.rec || "更高境界") + "。";
+    var realmWarn = "此处凶险，以你现在的境界硬闯会很疼。";
+    warn = warn ? (warn + realmWarn) : realmWarn;
   }
   return { ok: true, name: name, warn: warn, dawn: dawn };
 };
@@ -576,6 +691,11 @@ JH.explore = function (state) {
   var p = placeOf(state.place);
   if (!p || p.safe) return { type: "text", text: "这里不必再搜。" };
   var r = Math.random();
+  var hotRoad = state.flags && state.flags["road-hot"] && (p.tags || []).indexOf("road") >= 0 && p.encounters && p.encounters.length;
+  if (hotRoad && Math.random() < 0.55) {
+    var hotId = p.encounters.indexOf("bandit") >= 0 ? "bandit" : p.encounters[0];
+    return { type: "fight", monsterId: hotId, text: "有人在路边认出了你。这一架躲不开。" };
+  }
   if (r < 0.32 && p.encounters && p.encounters.length) {
     var id = p.encounters[rand(p.encounters.length)];
     return { type: "fight", monsterId: id, text: "你拨开眼前的东西，正与" + JH.MONSTERS[id].name + "打了个照面。" };
@@ -736,7 +856,7 @@ JH.rumorBrief = function (state) {
   if (border && border.status === "active") return "茶棚都在说废壑：旧甲还在壑底。";
   if (state.sect && state.tasks && state.tasks.lessons && state.tasks.lessons.status === "done") return "功课做完了。师父要你去荒原东北的废壑看一眼旧甲。";
   if (state.sect) return "传闻说，苍莽林西是清溪河谷，北渡再往北才是雁门荒原和废壑。";
-  return "官道上狼多。药铺的门开着，山道上的门也还关着。";
+  return "官道上狼多。云游帮在镇西收徒，别的门不在这条街上。";
 };
 
 JH.rumorText = function (state) {
@@ -760,7 +880,7 @@ JH.rumorText = function (state) {
   if (state.sect) {
     return "茶客掰着指头说：「黑风林北面是苍莽林，林西是清溪河谷，采药人被毒蛇挡着。再往北渡，才到雁门荒原。荒原东北那道废壑，现在还轮不到你。」";
   }
-  return "茶客看了你一眼：「你还是白身。官道上先把狼和野狗对付了，药铺掌柜正发愁。山门的门槛写在守门人嘴里，不够格就别硬拜。」";
+  return "茶客看了你一眼：「你还是白身。官道上先把狼和野狗对付了，药铺掌柜正发愁。云游帮在镇西。别的门在各自的山上、水上，还有两处根本不写出来。」";
 };
 
 JH.survey = function (state, id) {
@@ -1026,12 +1146,13 @@ function eventReady(e, ctx) {
   }
   if (ctx.onlyThread && !e.thread) return false;
   if (e.placeTags && !e.placeTags.some(function (t) { return (ctx.placeTags || []).indexOf(t) >= 0; })) return false;
+  if (e.time != null && e.time !== ctx.time && (e.timeStrict || !ctx.relax)) return false;
   if (!ctx.relax) {
     if (e.enemyTags && !e.enemyTags.some(function (t) { return ctx.enemyTags.indexOf(t) >= 0; })) return false;
-    if (e.time != null && e.time !== ctx.time) return false;
   }
   return true;
 }
+JH.eventReady = eventReady;
 
 function eventWeight(e, ctx) {
   var w = e.weight || 1;
@@ -1241,6 +1362,12 @@ JH.applyEffects = function (state, effects, battle) {
   }
   applyFlag(state, effects.flag);
   applyFlag(state, effects.flags);
+  if (effects.mark) {
+    var marks = Array.isArray(effects.mark) ? effects.mark : [effects.mark];
+    marks.forEach(function (k) { if (k) applyFlag(state, { k: k, v: 1 }); });
+  }
+  if (effects.pass) state.flags["passed:" + effects.pass] = 1;
+  if (effects.clearFlag) delete state.flags[effects.clearFlag];
   if (effects.buff) {
     state.buffs = state.buffs || [];
     state.buffs.push({
@@ -1920,12 +2047,15 @@ JH.defeat = function (state, battle) {
 
 JH.npcView = function (state, id) {
   if (id === "gatekeeper") {
-    var gid = state.visiting || state.sect;
+    var gid = state.visiting || JH.placeSect(state.place);
     var sectg = gid && JH.SECTS[gid];
     var req = gid && JH.JOIN[gid];
-    if (!sectg || !req) return { title: "守门人", text: "先从山道的名录里选一门。", actions: [] };
+    if (!sectg || !req) return { title: "守门人", text: "这扇门今天没有人值守。", actions: [] };
+    var stance = JH.doorStance(state, gid);
+    if (stance && stance.block) return { title: "守门人", text: sectg.name + "的守门人拦住你。" + stance.line, actions: [] };
     var check = JH.joinCheck(state, gid);
     var text = sectg.name + "的门槛：" + req.blurb + (check.ok ? "你已经够格。" : "眼下还差：" + check.missing.join("；") + "。");
+    if (stance && stance.line) text += stance.line;
     return { title: "守门人", text: text, actions: [] };
   }
   if (JH.peopleView) {
@@ -2201,7 +2331,12 @@ JH.normalize = function (raw) {
   });
   state.kills = state.kills && typeof state.kills === "object" ? state.kills : {};
   state.log = Array.isArray(state.log) ? state.log.slice(-12) : [];
+  if (state.place === "gate") {
+    var legacyHome = state.visiting || state.sect;
+    state.place = (legacyHome && JH.SECT_HOME && JH.SECT_HOME[legacyHome]) || "path";
+  }
   if (!placeOf(state.place)) state.place = "town";
+  state.visiting = JH.placeSect(state.place);
   state.trials = state.trials && typeof state.trials === "object" ? state.trials : {};
   state.dead = !!state.dead;
   if (!state.dead && state.sect && (!state.activeSkill || !state.skills[state.activeSkill])) {
