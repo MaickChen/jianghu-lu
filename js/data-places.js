@@ -7,59 +7,55 @@ function enemy(id, tag) {
 function explore() { return { kind: "explore", name: "四处看看", tag: "探索" }; }
 function npc(id, name, tag) { return { kind: "npc", id: id, name: name, tag: tag || "交谈" }; }
 function site(id, name) { return { kind: "site", id: id, name: name, tag: "看看" }; }
+function sectBack(id) { return { dir: "后", to: "backhill", label: "后山", needSect: id }; }
+function gatePlace(id, exits, extra) {
+  extra = extra || {};
+  var place = {
+    id: id,
+    sectId: id,
+    name: function () { return JH.SECTS[id].gateName; },
+    desc: function (s) { return JH.gateBlurb(s, id); },
+    tags: extra.tags || ["sect", "safe"],
+    danger: extra.danger || 0,
+    rec: extra.rec || "入门",
+    safe: extra.safe !== false,
+    exits: exits.concat([sectBack(id)]),
+    nearby: function (s) { return JH.gateNearby(s, id); }
+  };
+  if (extra.encounters) place.encounters = extra.encounters;
+  if (extra.find) place.find = extra.find;
+  if (extra.night) place.night = extra.night;
+  return place;
+}
 
 JH.PLACES = {
-  gate: {
-    id: "gate",
-    name: function (s) {
-      var id = s.visiting || s.sect;
-      return id && JH.SECTS[id] ? JH.SECTS[id].gateName : "空着的山门";
-    },
-    desc: function (s) {
-      var id = s.visiting || s.sect;
-      if (!id || !JH.SECTS[id]) return "山门关着。回山道，从名录里选一门再上来。";
-      var sect = JH.SECTS[id];
-      var check = JH.joinCheck(s, id);
-      var tail = s.sect === id ? "你已经是这里的人。" : (check.ok ? "守门人打量了你一会儿，点头道：门槛，你够了。" : "守门人摇头：" + check.missing.join("；") + "。");
-      var gateText = s.sect === id ? sect.gateDesc : String(sect.gateDesc).split("师父").join("守门人");
-      return gateText + tail;
-    },
-    tags: ["sect", "safe"], danger: 0, rec: "入门", safe: true,
-    exits: [
-      { dir: "南", to: "path", label: "山道" },
-      { dir: "后", to: "backhill", label: "后山" }
-    ],
-    nearby: function (s) {
-      var id = s.visiting || s.sect;
-      if (!id || !JH.SECTS[id]) return [ { kind: "joinlist", name: "拜师名录", tag: "门槛" } ];
-      if (s.sect === id) return [npc("master", "师父·" + JH.SECTS[id].master, "请安")];
-      var rows = [npc("gatekeeper", "守门人", "问门槛")];
-      var join = JH.JOIN[id];
-      var check = JH.joinCheck(s, id);
-      if (join && join.trial && !(s.trials && s.trials[id])) rows.push({ kind: "trial", id: id, name: "接受试炼", tag: "试炼" });
-      if (check.ok) rows.push({ kind: "join", id: id, name: "请求拜师", tag: "拜师" });
-      return rows;
-    }
-  },
   path: {
     id: "path",
     name: "镇北山道",
-    desc: "青石镇往北的土路分出许多小路，通向各派驻在附近的山门。门上都写着门槛，不够格的人可以看，不能进。",
+    desc: "镇北只有这一条土路。风从山上下来，路边没有门派的名录。再往北，山路绕了弯，才到禅武院。别的门不在这条路上。",
     tags: ["road", "safe"], danger: 0, rec: "入门", safe: true,
     exits: [
       { dir: "南", to: "town", label: "青石镇" },
-      { dir: "北", to: "gate", label: "当前山门" }
+      { dir: "北", to: "chanroad", label: "山路" }
     ],
-    nearby: function (s) {
-      var rows = [{ kind: "joinlist", name: "拜师名录", tag: "门槛" }];
-      JH.SECT_ORDER.forEach(function (id) {
-        rows.push({ kind: "gate", id: id, name: JH.SECTS[id].name, tag: "山门" });
-      });
-      rows.push(npc("guqingheng", "顾清衡", "剑"));
-      rows.push(npc("xuanzheng", "玄正", "名门"));
-      return rows;
-    }
+    nearby: []
   },
+  chanroad: {
+    id: "chanroad",
+    name: "禅武山路",
+    desc: "山路盘了两道弯，松风比镇上硬。这不是镇口一步就到的地方。再往上，才看见禅武院的山门。",
+    tags: ["wild", "road", "low"], danger: 0, rec: "入门",
+    exits: [
+      { dir: "南", to: "path", label: "山道" },
+      { dir: "北", to: "chanwu", label: "禅武院" }
+    ],
+    nearby: [enemy("wolf"), enemy("dog", "可挑战"), explore()],
+    encounters: ["wolf", "dog"],
+    find: ["cao", "sand"]
+  },
+  chanwu: gatePlace("chanwu", [
+    { dir: "南", to: "chanroad", label: "山路" }
+  ]),
   backhill: {
     id: "backhill",
     name: "本门后山",
@@ -68,7 +64,11 @@ JH.PLACES = {
       return JH.SECTS[s.sect].backDesc;
     },
     tags: ["sect", "wild", "forest"], danger: 0, rec: "入门", sectBias: true,
-    exits: [{ dir: "回", to: "gate", label: "山门" }],
+    exits: function (s) {
+      var id = s && s.sect;
+      var home = id && JH.SECT_HOME && JH.SECT_HOME[id];
+      return [{ dir: "回", to: home || "path", label: "山门" }];
+    },
     nearby: [enemy("hillwolf"), explore()],
     encounters: ["hillwolf", "wolf"],
     find: ["sand", "cao", "yao"]
@@ -77,15 +77,17 @@ JH.PLACES = {
     id: "town",
     name: "青石镇",
     desc: function (s) {
-      var base = "青石街巷人声不断。药铺、铁匠铺与客栈挨在一起。";
-      if (s.time === 2) base = "黄昏的街上人少了。茶棚正在收桌子，药铺的灯还亮着。";
-      if (s.time === 3) base = "青石镇的夜已经静了。铺门关着，只有客栈还亮一盏灯。";
+      var base = "青石街巷人声不断。药铺、铁匠铺与客栈挨在一起。西市后面是云游帮的敞院，别的门派不在镇上收徒。";
+      if (s.time === 2) base = "黄昏的街上人少了。茶棚正在收桌子，药铺的灯还亮着。西市的敞院还没关门。";
+      if (s.time === 3) base = "青石镇的夜已经静了。铺门关着，只有客栈还亮一盏灯。西市深处有人还在砸掌。";
       return base + JH.rumorBrief(s);
     },
     tags: ["town", "safe"], danger: 0, rec: "入门", safe: true,
     exits: [
       { dir: "北", to: "path", label: "山道" },
-      { dir: "东", to: "road", label: "官道" }
+      { dir: "东", to: "road", label: "官道" },
+      { dir: "南", to: "southroad", label: "镇南" },
+      { dir: "西", to: "court", label: "云游" }
     ],
     nearby: [
       npc("rumor", "茶棚传闻", "听听"),
@@ -96,11 +98,31 @@ JH.PLACES = {
       npc("inn", "客栈伙计", "歇脚")
     ]
   },
+  court: gatePlace("yunyou", [
+    { dir: "东", to: "town", label: "青石镇" }
+  ], { tags: ["town", "sect", "safe"] }),
+  southroad: {
+    id: "southroad",
+    name: "镇南土路",
+    desc: "镇南一条不长的土路，白墙在坡上。金顶庵的山门就在路尽头。这条路不跟镇北的山道挨着。",
+    tags: ["road", "low"], danger: 0, rec: "入门",
+    exits: [
+      { dir: "北", to: "town", label: "青石镇" },
+      { dir: "南", to: "jinding", label: "金顶庵" }
+    ],
+    nearby: [explore()],
+    encounters: ["dog"],
+    find: ["cao", "sand"]
+  },
+  jinding: gatePlace("jinding", [
+    { dir: "北", to: "southroad", label: "土路" }
+  ]),
   road: {
     id: "road",
     name: "青石镇外的官道",
     desc: function (s) {
-      var base = "官道两侧古槐成荫，风过时叶声沙沙。远处酒旗隐约可见，路边灌木里常有兽影一闪。";
+      var base = "官道两侧古槐成荫，风过时叶声沙沙。远处酒旗隐约可见，路边灌木里常有兽影一闪。东北有一道岭，岭上是另一座山的观门。";
+      if (s.flags && s.flags["road-hot"]) base += "赶车的人把你认下了。这条官道比昨天更不好走。";
       var jade = s.tasks && s.tasks.jade;
       if (jade && jade.status === "active" && !(s.flags && s.flags["jade-from-bandit"])) base += "坡下有山贼，腰里别着一块不该属于他们的玉。";
       else if (jade && jade.status === "active") base += "那块玉已经不在贼身上了。";
@@ -112,7 +134,8 @@ JH.PLACES = {
     exits: [
       { dir: "西", to: "town", label: "青石镇" },
       { dir: "东", to: "forest", label: "黑风林" },
-      { dir: "北", to: "slope", label: "官道北坡" }
+      { dir: "北", to: "slope", label: "官道北坡" },
+      { dir: "东北", to: "qingwei", label: "清微" }
     ],
     nearby: function (s) {
       var list = [npc("helianshuo", "赫连朔", "边关"), enemy("dog", "可挑战"), enemy("wolf")];
@@ -146,12 +169,13 @@ JH.PLACES = {
   slope: {
     id: "slope",
     name: "官道北坡",
-    desc: "坡上视野开阔。一块青石刻着「北上苍莽」，字已经被风雨磨淡。西面的林子比官道凶得多。",
+    desc: "坡上视野开阔。一块青石刻着「北上苍莽」，字已经被风雨磨淡。西面的林子比官道凶得多。东边的崖是剑岳，跟岭上的观不是同一座山。",
     tags: ["wild", "road", "low"], danger: 0, rec: "入门",
     exits: [
       { dir: "南", to: "road", label: "官道" },
       { dir: "西", to: "woods", label: "苍莽林" },
-      { dir: "北", to: "ferry", label: "北渡" }
+      { dir: "北", to: "ferry", label: "北渡" },
+      { dir: "东", to: "jianyue", label: "剑岳" }
     ],
     nearby: [npc("jingci", "静慈", "师太"), enemy("bandit"), npc("merchant", "赶路商人", "路人"), explore()],
     encounters: ["bandit", "dog"],
@@ -161,28 +185,39 @@ JH.PLACES = {
   woods: {
     id: "woods",
     name: "苍莽林",
-    desc: "树冠遮住天光，脚下全是厚叶子。这里的兽与人都不把过路的当回事。推荐至少到了小成再深入。",
-    tags: ["wild", "forest", "mid"], danger: 1, rec: "小成",
+    desc: "树冠遮住天光，脚下全是厚叶子。这里的兽与人都不把过路的当回事。境界不到小成，再往深处会很疼。背阴处有时有别人不写出来的脚印。",
+    tags: ["wild", "forest", "mid", "deepwood"], danger: 1, rec: "小成",
     exits: [
       { dir: "南", to: "forest", label: "黑风林" },
       { dir: "东", to: "slope", label: "北坡" },
       { dir: "西", to: "valley", label: "清溪河谷" },
-      { dir: "北", to: "temple", label: "林中破庙" }
+      { dir: "北", to: "temple", label: "林中破庙" },
+      { dir: "阴", to: "youling", label: "寒居", hidden: "found-youling" }
     ],
-    nearby: [npc("luchenzhou", "陆沉舟", "前辈"), enemy("tiger", "凶险"), enemy("green-blade"), explore()],
+    nearby: function (s) {
+      var list = [npc("luchenzhou", "陆沉舟", "前辈"), enemy("tiger", "凶险"), enemy("green-blade"), explore()];
+      if (!(s.flags && s.flags["found-youling"])) list.push({ kind: "trace", id: "youling-trace", name: "背阴的脚印", tag: "看看" });
+      return list;
+    },
     encounters: ["tiger", "green-blade", "bandit-boss"],
     find: ["bone", "cao", "sand"]
   },
   valley: {
     id: "valley",
     name: "清溪河谷",
-    desc: "溪水又急又浅，两岸芦苇很高。有人在这里采药，也有人靠水吃饭，下手并不客气。",
-    tags: ["wild", "water", "mid"], danger: 1, rec: "小成",
+    desc: "溪水又急又浅，两岸芦苇很高。有人在这里采药，也有人靠水吃饭，下手并不客气。要去水上的人家，得摇船，岸上没有路。",
+    tags: ["wild", "water", "mid", "creek"], danger: 1, rec: "小成",
     exits: [
       { dir: "东", to: "woods", label: "苍莽林" },
-      { dir: "北", to: "ferry", label: "北渡" }
+      { dir: "北", to: "ferry", label: "北渡" },
+      { dir: "舟", to: "biyu", label: "碧屿" },
+      { dir: "雾", to: "yunhe", label: "云鹤", hidden: "found-yunhe" }
     ],
-    nearby: [npc("suqingluo", "苏青萝", "毒"), site("reed", "芦苇药荡"), enemy("snake"), enemy("pirate"), npc("herb", "采药人", "求助"), explore()],
+    nearby: function (s) {
+      var list = [npc("suqingluo", "苏青萝", "毒"), site("reed", "芦苇药荡"), enemy("snake"), enemy("pirate"), npc("herb", "采药人", "求助"), explore()];
+      if (!(s.flags && s.flags["found-yunhe"])) list.push({ kind: "trace", id: "yunhe-trace", name: "雾里的鹤羽", tag: "看看" });
+      return list;
+    },
     encounters: ["snake", "pirate"],
     find: ["cao", "poisonbag", "yao"]
   },
@@ -199,12 +234,13 @@ JH.PLACES = {
   ferry: {
     id: "ferry",
     name: "北渡",
-    desc: "一条破船拴在桩上。北面就是雁门荒原，风里已经有干土和铁锈的味道。",
+    desc: "一条破船拴在桩上。北面就是雁门荒原，风里已经有干土和铁锈的味道。西边的水路通向一座水上楼，不走荒原。",
     tags: ["road", "water", "mid"], danger: 1, rec: "小成",
     exits: [
       { dir: "南", to: "valley", label: "河谷" },
       { dir: "东南", to: "slope", label: "官道北坡" },
-      { dir: "北", to: "waste", label: "雁门荒原" }
+      { dir: "北", to: "waste", label: "雁门荒原" },
+      { dir: "西", to: "biyu", label: "碧屿" }
     ],
     nearby: [enemy("ferry-blade"), explore()],
     encounters: ["ferry-blade", "pirate"],
@@ -213,13 +249,14 @@ JH.PLACES = {
   waste: {
     id: "waste",
     name: "雁门荒原",
-    desc: "荒草没过小腿，远处有一截断掉的城墙。这里的狼与马匪都见过血。境界不到融会，会很疼。",
+    desc: "荒草没过小腿，远处有一截断掉的城墙。这里的狼与马匪都见过血。境界不到融会，会很疼。西北的风发甜，草比别处更黄。",
     tags: ["wild", "waste", "high"], danger: 2, rec: "融会",
     exits: [
       { dir: "南", to: "ferry", label: "北渡" },
       { dir: "东", to: "fort", label: "边关废垒" },
       { dir: "东北", to: "ravine", label: "废壑" },
-      { dir: "西", to: "forbid", label: "禁地外围" }
+      { dir: "西", to: "forbid", label: "禁地外围" },
+      { dir: "西北", to: "duzhao", label: "沼西" }
     ],
     nearby: function (s) {
       var list = [npc("helianshuo", "赫连朔", "边关"), site("wall", "断墙箭垛"), enemy("waste-wolf"), enemy("rider")];
@@ -248,11 +285,12 @@ JH.PLACES = {
   forbid: {
     id: "forbid",
     name: "禁地外围",
-    desc: "石上刻着旧禁制，字已经模糊。巡卫与邪修抢的是同一套残页，谁也不肯先走。北面就是九玄石室。",
+    desc: "石上刻着旧禁制，字已经模糊。巡卫与邪修抢的是同一套残页，谁也不肯先走。北面就是九玄石室。西面有炉火的味道，不是巡卫的营。",
     tags: ["forbid", "high"], danger: 2, rec: "融会",
     exits: [
       { dir: "东", to: "waste", label: "荒原" },
-      { dir: "北", to: "sanctum", label: "九玄石室" }
+      { dir: "北", to: "sanctum", label: "九玄石室" },
+      { dir: "西", to: "liehuo", label: "外坛" }
     ],
     nearby: [npc("yanzhao", "炎昭", "火"), npc("mingshu", "明姝", "圣女"), site("forbid-stone", "禁制残石"), enemy("cultist"), enemy("guard"), explore()],
     encounters: ["cultist", "guard"],
@@ -283,6 +321,41 @@ JH.PLACES = {
     nearby: [site("sanctum-wall", "石壁残句"), enemy("boss", "头目")],
     encounters: ["boss"],
     find: ["page"]
+  },
+  qingwei: gatePlace("qingwei", [
+    { dir: "西南", to: "road", label: "官道" }
+  ]),
+  jianyue: gatePlace("jianyue", [
+    { dir: "西", to: "slope", label: "北坡" }
+  ]),
+  biyu: gatePlace("biyu", [
+    { dir: "岸", to: "valley", label: "清溪" },
+    { dir: "渡", to: "ferry", label: "北渡" }
+  ], { tags: ["sect", "water", "safe"] }),
+  duzhao: gatePlace("duzhao", [
+    { dir: "东南", to: "waste", label: "荒原" }
+  ], { tags: ["sect", "wild", "poison", "high"], danger: 2, rec: "融会", safe: false, encounters: ["snake", "trial-bug"], find: ["poisonbag", "cao"], night: "snake" }),
+  liehuo: gatePlace("liehuo", [
+    { dir: "东", to: "forbid", label: "禁地" }
+  ], { tags: ["sect", "forbid", "high"], danger: 2, rec: "融会", safe: false, encounters: ["cultist", "trial-guard"], find: ["blood", "xiang"], night: "cultist" }),
+  youling: gatePlace("youling", [
+    { dir: "出", to: "woods", label: "苍莽林" }
+  ], { tags: ["sect", "forest", "deepwood", "mid"], danger: 1, rec: "小成", safe: false, encounters: ["hungry-wolf"], find: ["xiang", "sand"] }),
+  yunhe: gatePlace("yunhe", [
+    { dir: "出", to: "valley", label: "河谷" }
+  ], { tags: ["sect", "water", "creek", "mid"], danger: 0, rec: "入门" })
+};
+
+JH.TRACES = {
+  "youling-trace": {
+    flag: "found-youling",
+    text: "脚印停在背阴处，寒气比林子里更重。一条没写在路口的路，现在你看得见。",
+    again: "背阴的那条路你已经认得。"
+  },
+  "yunhe-trace": {
+    flag: "found-yunhe",
+    text: "鹤羽沾着雾，不是河谷里的水鸟留下的。雾开了一线，谷口在更深的地方。",
+    again: "雾里的路你已经认得。"
   }
 };
 

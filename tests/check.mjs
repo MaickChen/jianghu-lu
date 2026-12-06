@@ -17,6 +17,7 @@ const files = [
   "js/threads.js",
   "js/data-monsters.js",
   "js/data-places.js",
+  "js/place-art.js",
   "js/data-events-combat.js",
   "js/data-events-practice.js",
   "js/data-events-road.js",
@@ -121,18 +122,30 @@ JH.SECT_ORDER.forEach((id) => {
 });
 
 const seen = new Set();
-function walk(id) {
+const openMap = { sect: "chanwu", flags: { "found-yunhe": 1, "found-youling": 1 } };
+function exitsOf(id, s) {
+  return JH.exitsOf(id, s);
+}
+function walk(id, s) {
   if (seen.has(id)) return;
   seen.add(id);
-  (JH.PLACES[id].exits || []).forEach((e) => {
+  exitsOf(id, s).forEach((e) => {
     assert(JH.PLACES[e.to], "exit " + id + " -> " + e.to);
-    const back = (JH.PLACES[e.to].exits || []).some((x) => x.to === id);
+    const back = exitsOf(e.to, s).some((x) => x.to === id);
     assert(back, "no back " + id + " / " + e.to);
-    walk(e.to);
+    walk(e.to, s);
   });
 }
-walk("gate");
-assert(seen.size === Object.keys(JH.PLACES).length, "map reach " + seen.size);
+walk("town", openMap);
+assert(seen.size === Object.keys(JH.PLACES).length, "map reach " + seen.size + "/" + Object.keys(JH.PLACES).length);
+const closed = new Set();
+(function walkClosed(id) {
+  if (closed.has(id)) return;
+  closed.add(id);
+  JH.exitsOf(id, { flags: {}, sect: null }).forEach((e) => walkClosed(e.to));
+})("town");
+assert(!closed.has("yunhe") && !closed.has("youling"), "hidden gates stay off the public roads");
+assert(!JH.PLACES.gate, "generic gate catalog is gone");
 
 Object.values(JH.MONSTERS).forEach((m) => {
   (m.drops || []).forEach((d) => assert(JH.ITEMS[d.id], m.id + " drop " + d.id));
@@ -519,6 +532,115 @@ assert(oldThread.ok && JH.threadBeat(oldThread.state, "jiangxian") === 1, "old s
 JH.markDeath(wanderer, "野狗");
 const deadLoad = JH.normalize({ state: JSON.parse(JSON.stringify(wanderer)) });
 assert(deadLoad.ok && deadLoad.state.dead && deadLoad.state.hp === 0, "death is not a revive");
+
+const newcomer = JH.newGame({ name: "新", gender: "female" });
+assert(newcomer.place === "town", "start in town");
+assert(JH.exitsOf("town", newcomer).some((e) => e.to === "court"), "yunyou court is in town");
+assert(!JH.exitsOf("town", newcomer).some((e) => e.to === "chanwu"), "chanwu is not one step from town");
+assert(!JH.nearbyOf(newcomer).some((n) => n.kind === "gate" || n.kind === "joinlist"), "town has no sect catalog");
+newcomer.place = "path";
+assert(!JH.nearbyOf(newcomer).some((n) => n.kind === "gate" || n.kind === "joinlist"), "path is a road");
+assert(JH.exitsOf("path", newcomer).every((e) => e.to === "town" || e.to === "chanroad"), "path only continues the mountain road");
+assert(JH.SECT_HOME.yunyou === "court" && JH.PLACES.court.sectId === "yunyou", "yunyou lives in town");
+assert(JH.exitsOf("valley", newcomer).some((e) => e.to === "biyu") && JH.exitsOf("ferry", newcomer).some((e) => e.to === "biyu"), "biyu is reached by water");
+assert(!JH.exitsOf("town", newcomer).some((e) => e.to === "biyu") && !JH.exitsOf("path", newcomer).some((e) => e.to === "biyu"), "biyu is not a land stroll from town");
+assert(JH.exitsOf("waste", newcomer).some((e) => e.to === "duzhao"), "poison sect is west of the waste");
+assert(JH.exitsOf("forbid", newcomer).some((e) => e.to === "liehuo"), "fire sect sits on the forbidden frontier");
+assert(JH.exitsOf("road", newcomer).some((e) => e.to === "qingwei") && !JH.exitsOf("road", newcomer).some((e) => e.to === "jianyue"), "qingwei branches off the official road");
+assert(JH.exitsOf("slope", newcomer).some((e) => e.to === "jianyue") && !JH.exitsOf("slope", newcomer).some((e) => e.to === "qingwei"), "jianyue is the other mountain");
+["chanwu", "qingwei", "jianyue", "youling", "duzhao", "liehuo", "biyu", "yunhe"].forEach((id) => {
+  assert(JH.SECTS[id].gateDesc.indexOf("便是青石镇") < 0 && JH.SECTS[id].gateDesc.indexOf("到青石镇") < 0, id + " gate belongs to its land");
+});
+const seeker = JH.newGame({ name: "寻", gender: "male" });
+seeker.place = "woods";
+assert(!JH.exitsOf("woods", seeker).some((e) => e.to === "youling"), "youling is hidden");
+assert(JH.nearbyOf(seeker).some((n) => n.id === "youling-trace"), "a trace can be found");
+assert(JH.followTrace(seeker, "youling-trace").ok && seeker.flags["found-youling"] === 1, "following the trace opens the path");
+assert(JH.exitsOf("woods", seeker).some((e) => e.to === "youling"), "youling appears after it is found");
+
+const fire = JH.newGame({ name: "火", gender: "male", sect: "liehuo", forceJoin: true });
+assert(JH.doorStance(fire, "chanwu").level === "deadly" && JH.doorStance(fire, "jinding").level === "deadly", "fire is a deadly enemy");
+assert(!JH.joinCheck(fire, "chanwu").ok, "deadly door refuses entry");
+const into = JH.travel(fire, "chanwu");
+assert(into.ok && into.warn && into.warn.indexOf("以你现在的门派，这里会很疼") >= 0, "deadly warning is spoken");
+assert(JH.placeDesc(fire).indexOf("以你现在的门派，这里会很疼") >= 0, "deadly warning is on the gate");
+assert(JH.nearbyOf(fire).some((n) => n.monster === "rival-monk" && n.tag === "敌对"), "a challenger is standing there");
+assert(JH.travel(fire, "town").ok, "neutral town still lets them in");
+
+const bog = JH.newGame({ name: "沼", gender: "male", sect: "duzhao", forceJoin: true });
+assert(JH.doorStance(bog, "yunyou").level === "feud", "poison and wanderers are at feud");
+bog.place = "court";
+assert(JH.nearbyOf(bog).some((n) => n.tag === "寻仇"), "the feud is an encounter");
+assert(JH.travel(bog, "town").ok, "the feud does not close the town");
+
+const sword = JH.newGame({ name: "剑", gender: "male", sect: "jianyue", forceJoin: true });
+sword.attrs.will = 40;
+sword.prof.weapon = 40;
+sword.rep = 30;
+assert(JH.doorStance(sword, "jinding").level === "contest" && !JH.doorStance(sword, "jinding").block, "sword contest is not a blood feud");
+const swordDoor = JH.joinCheck(sword, "jinding");
+assert(swordDoor.ok, "contest does not close the door " + (swordDoor.missing || []).join(","));
+
+const cold = JH.newGame({ name: "冷", gender: "female", sect: "youling", forceJoin: true });
+cold.place = "qingwei";
+assert(JH.doorStance(cold, "qingwei").level === "grudge", "old grudge");
+assert(!JH.nearbyOf(cold).some((n) => n.tag === "敌对" || n.tag === "寻仇"), "the grudge is not a street brawl");
+assert(!JH.joinCheck(cold, "qingwei").ok, "the grudge still closes the door");
+
+const liar = JH.newGame({ name: "证", gender: "male" });
+JH.resolveChoice(liar, JH.EVENTS.find((e) => e.id === "l-witness"), "lie");
+assert(liar.flags["false-witness"] === 1 && liar.flags["side:liehuo"] === 1, "false witness sides with the fire cult");
+assert(JH.doorStance(liar, "chanwu").level === "deadly" && JH.doorStance(liar, "jinding").level === "deadly", "the lie closes both enemy doors");
+let ctx = JH.eventContext(liar);
+ctx.moment = "town";
+ctx.relax = true;
+assert(JH.eventReady(JH.EVENTS.find((e) => e.id === "l-witness-after"), ctx), "the lie comes back as a later scene");
+
+const passer = JH.newGame({ name: "过", gender: "male" });
+JH.resolveChoice(passer, JH.EVENTS.find((e) => e.id === "l-wave"), "pass");
+assert(passer.flags["passed:wave"] === 1 && passer.potential === 0, "walking past leaves a mark and no free potential");
+ctx = JH.eventContext(passer);
+ctx.moment = "town";
+assert(JH.eventReady(JH.EVENTS.find((e) => e.id === "l-passed-rumor"), ctx), "the town later repeats that you walked past");
+
+const hot = JH.newGame({ name: "热", gender: "male" });
+hot.flags["road-hot"] = 1;
+hot.place = "road";
+assert(JH.placeDesc(hot).indexOf("不好走") >= 0, "stolen goods make the road worse");
+
+const nightOnly = JH.EVENTS.find((e) => e.id === "l-waste-night");
+const dayWaste = JH.newGame({ name: "昼", gender: "male" });
+dayWaste.place = "waste";
+dayWaste.time = 1;
+ctx = JH.eventContext(dayWaste);
+ctx.moment = "travel";
+ctx.relax = true;
+assert(!JH.eventReady(nightOnly, ctx), "waste night does not leak into the day");
+dayWaste.time = 3;
+ctx = JH.eventContext(dayWaste);
+ctx.moment = "travel";
+ctx.relax = true;
+assert(JH.eventReady(nightOnly, ctx), "waste night is its own scene");
+const townNight = JH.EVENTS.find((e) => e.id === "l-town-night");
+dayWaste.place = "town";
+dayWaste.time = 1;
+ctx = JH.eventContext(dayWaste);
+ctx.moment = "town";
+ctx.relax = true;
+assert(!JH.eventReady(townNight, ctx), "town night stays at night");
+
+const oldGate = JH.normalize({ name: "旧门", hp: 30, mp: 10, place: "gate", visiting: "jinding" });
+assert(oldGate.ok && oldGate.state.place === "jinding" && oldGate.state.visiting === "jinding", "old gate save moves onto the sect land");
+const oldPath = JH.normalize({ name: "旧道", hp: 30, mp: 10, place: "path", visiting: "chanwu" });
+assert(oldPath.ok && oldPath.state.place === "path" && !oldPath.state.visiting, "old path save stays on the road");
+const oldTown = JH.normalize({ name: "旧镇", hp: 30, mp: 10, place: "town", bag: [{ id: "yao", qty: 1 }] });
+assert(oldTown.ok && oldTown.state.place === "town" && JH.itemQty(oldTown.state, "yao") === 1, "old town save still loads");
+
+Object.keys(JH.PLACES).forEach((id) => {
+  const html = JH.placeArt(id);
+  const m = html.match(/src="([^"]+)"/);
+  assert(m && fs.existsSync(path.join(root, m[1])) && html.indexOf("<svg") < 0, "painted place " + id);
+});
 
 console.log(JSON.stringify({
   places: Object.keys(JH.PLACES).length,

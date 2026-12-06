@@ -13,17 +13,17 @@ JH.EVENTS = JH.EVENTS || [];
     text: ["官道窄处横着一辆翻倒的货车，轮子还在空转。", "赶车的汉子腿压在车辕下，朝你喊了一声。", "帮他抬，还是趁乱拿走车边那只木箱，只能选一个。"],
     choices: [
       { id: "lift", label: "帮他把车抬开", outcomes: [
-        O(100, ["你和他一起把车辕抬起来。他没有钱，只说以后你若路过，他认你。", "腿是肿的，人还活着。"], { enyi: 1, rep: 1, hp: -4 })
+        O(100, ["你和他一起把车辕抬起来。他没有钱，只说以后你若路过，他认你。", "腿是肿的，人还活着。"], { enyi: 1, rep: 1, hp: -4, flag: { k: "helped-carter", v: 1 } })
       ]},
       { id: "box", label: "拿走那只木箱", outcomes: [
-        O(60, ["箱子不重。里面是干粮和一小瓶金创。", "汉子骂了一句，没能追上来。"], { items: [{ id: "yao", n: 1 }], copper: 6, rep: -2 }),
+        O(60, ["箱子不重。里面是干粮和一小瓶金创。", "汉子骂了一句，没能追上来。这条官道，他会记得你。"], { items: [{ id: "yao", n: 1 }], copper: 6, rep: -2, mark: ["stole-cart", "road-hot"] }),
         O(40, ["你刚摸到箱扣，他身边还藏着个人，一棍扫在你肩上。", "箱子没拿走。"], { hp: -12, injury: 1, rep: -1 })
       ]}
     ]
   });
 
   L({
-    id: "l-rain", when: ["travel"], weight: 2, cooldown: 6,
+    id: "l-rain", when: ["travel"], placeTags: ["road"], weight: 2, cooldown: 6,
     title: "雨忽然密了",
     text: ["雨没有预兆，一下子密得看不见十步外。", "路边有个破亭，亭里已经挤了两个人。", "挤进去避，还是冒雨赶路。"],
     choices: [
@@ -47,7 +47,7 @@ JH.EVENTS = JH.EVENTS || [];
         O(50, ["沟里真有个人，腿折了。你帮着把人拖上来。", "招手的那个谢了你，分给你一点盘缠。"], { copper: 10, rep: 1 })
       ]},
       { id: "pass", label: "不停，走过去", outcomes: [
-        O(100, ["你没有回头。身后骂了两句，没有追上来。"], { potential: 1 })
+        O(100, ["你没有回头。身后骂了两句，没有追上来。", "路过不是没人看见。"], { pass: "wave", mood: -1 })
       ]}
     ]
   });
@@ -76,7 +76,7 @@ JH.EVENTS = JH.EVENTS || [];
         fail: { text: ["你的话没压住他们。桶砸在你脚背上。"], effects: { hp: -8, rep: -1 } }
       },
       { id: "leave", label: "绕开井台", outcomes: [
-        O(100, ["你从另一条巷子走。争执还在后面响。"], { mood: -2 })
+        O(100, ["你从另一条巷子走。争执还在后面响。抱孩子的人看见了。"], { mood: -2, pass: "well" })
       ]}
     ]
   });
@@ -438,7 +438,268 @@ JH.EVENTS = JH.EVENTS || [];
         O(100, ["人就在官道上，不必再找别的山。玉在他们腰里。"], { potential: 1 })
       ]},
       { id: "pass", label: "先绕开", outcomes: [
-        O(100, ["你绕开了。江小闲还在镇上等，你也可以不再管。"], {})
+        O(100, ["你绕开了。江小闲还在镇上等，你也可以不再管。"], { pass: "jade" })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-cart-hunt", once: true, needFlag: "stole-cart", when: ["travel"], placeTags: ["road"], weight: 6, cooldown: 1,
+    title: "赶车的人认得你",
+    text: ["官道上又横着那辆车。汉子的腿好了些，身边多了两个帮手。", "他指着你：「箱子是你拿走的。」", "赔，打，或者再抢一次。这条路从此不一样。"],
+    choices: [
+      { id: "pay", label: "把东西赔回去", outcomes: [
+        O(100, ["你把铜钱和一句认错放下。帮手让开了半步。", "官道还在，可他们记住你赔过。"], { copper: -18, rep: 2, clearFlag: "road-hot", flag: { k: "cart-paid", v: 1 } })
+      ]},
+      { id: "fight", label: "不认这笔账", outcomes: [
+        O(100, ["帮手抽出短棍。这一架是你自己招来的。"], { fight: "bandit", rep: -1 })
+      ]},
+      { id: "again", label: "再拿走一样", outcomes: [
+        O(100, ["你抢到一只钱袋，人也结下了。往后这条官道见你就拦。"], { copper: 14, rep: -3, mark: "road-wanted" })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-cart-thanks", once: true, needFlag: "helped-carter", when: ["travel", "town"], placeTags: ["road", "town"], weight: 5, cooldown: 1,
+    title: "赶车的人还你一碗",
+    text: ["上次你抬过的那辆车停在路边。汉子认出你，把一瓶金创和热汤推过来。", "他说没有别的谢法。这条路上，他会给你让一让。", "你若当初抢了箱子，此刻站在这里的就不是他。"],
+    choices: [
+      { id: "take", label: "接下", outcomes: [
+        O(100, ["你收下了。他没有再问你的门派。"], { items: [{ id: "yao", n: 1 }], enyi: 1, mood: 4 })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-passed-rumor", once: true, needFlag: "passed:wave", when: ["town", "talk"], weight: 5, cooldown: 1,
+    title: "茶棚说你走过了",
+    text: ["茶棚有人压低声音：官道上有人招手求救，一个过路的没有停。", "他说的样子，像是在说你。", "承认，还是当没听见。"],
+    choices: [
+      { id: "own", label: "承认是你", outcomes: [
+        O(100, ["你说那一眼你没有停。茶客看了你一会儿，没有再问。", "这话会跟着你。"], { rep: -1, mood: -2 })
+      ]},
+      { id: "deny", label: "当没听见", outcomes: [
+        O(100, ["你端起碗。传闻没有停，只是换了一张桌子。"], { mood: -3, mark: "cold-name" })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-well-after", once: true, needFlag: "passed:well", when: ["town"], weight: 5, cooldown: 1,
+    title: "井台边的人还在",
+    text: ["抱孩子的妇人还在井栏边。她看见你，把孩子换到另一边胳膊。", "上次的水桶之争已经散了。她记得你绕开。", "井栏是干的。人还在。"],
+    choices: [
+      { id: "water", label: "替她打一桶", outcomes: [
+        O(100, ["你把水放在她脚边。她点了点头，没有说谢谢，也没有再躲开。"], { rep: 1, enyi: 1, hp: -2 })
+      ]},
+      { id: "pass", label: "还是绕开", outcomes: [
+        O(100, ["你又从另一条巷子走。她没有叫你。镇上多了一句：这人不肯沾事。"], { rep: -1, mark: "cold-name" })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-witness", once: true, when: ["town"], weight: 4, cooldown: 1,
+    title: "要你做个见证",
+    text: ["镇口有个人拉住你，说禅武院和烈火教在街尾动过手。", "他要你对茶棚说：是禅武的人先拔的棍。你并没有看见。", "伪证能换一笔钱。说实话，另一边的门就会记住你。"],
+    choices: [
+      { id: "lie", label: "按他说的作证", outcomes: [
+        O(100, ["你把没看见的事说成看见了。铜钱是热的。", "茶棚传出去之后，禅武院和金顶庵都不会再当你是过路的。"], { copper: 28, rep: -3, mark: ["side:liehuo", "false-witness"] })
+      ]},
+      { id: "truth", label: "说你没看见", outcomes: [
+        O(100, ["你说你不在场。拉你的人骂了一句，走了。", "烈火教的人后来听说是你不肯圆这个谎。他们的门，不会再为你开。"], { rep: 2, mark: ["side:chanwu", "spoke-truth"] })
+      ]},
+      { id: "walk", label: "甩开他走", outcomes: [
+        O(100, ["你没有作证，也没有拆穿。", "两派都还没恨你。茶棚只说：又一个不肯沾事的。"], { pass: "witness", mood: -1 })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-witness-after", once: true, needFlag: "false-witness", when: ["town"], weight: 6, cooldown: 1,
+    title: "伪证传回来了",
+    text: ["茶棚的人不再跟你坐一张桌子。", "有人说，禅武院的山门已经知道你的名字。金顶庵的白墙也知道。", "这不是传闻。是你自己说出去的。"],
+    choices: [
+      { id: "sit", label: "还是坐下", outcomes: [
+        O(100, ["你坐下了。没有人给你倒茶。", "门还关着。这句话已经改不回来。"], { mood: -4 })
+      ]},
+      { id: "leave", label: "离开茶棚", outcomes: [
+        O(100, ["你起身。背后没有人追，名字却留下了。"], { rep: -1 })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-debt", once: true, when: ["travel"], placeTags: ["road"], weight: 4, cooldown: 1,
+    title: "有人肯先借你一笔",
+    text: ["官道边一个灰袍人打开布包，里面是铜钱和一瓶药。", "他说这笔钱不用现在还。禁地边上的炉火会来收。", "拿了，就是欠烈火教的。不拿，你还是过路的。"],
+    choices: [
+      { id: "take", label: "先拿着", outcomes: [
+        O(100, ["铜钱和药都进了行囊。灰袍人只说：炉火记得你。", "这笔债不写在镇上的账上。"], { copper: 36, items: [{ id: "yao", n: 2 }], flag: { k: "debt-liehuo", v: 1 } })
+      ]},
+      { id: "no", label: "不借", outcomes: [
+        O(100, ["你摇头。他把布包系上，没有再跟。"], { rep: 1 })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-debt-due", once: true, needFlag: "debt-liehuo", unlessFlag: "debt-settled", when: ["travel"], placeTags: ["forbid"], weight: 6, cooldown: 1,
+    title: "炉火来收债",
+    text: ["禁地外围的西边，铜炉还亮着。两个外坛的人认出你。", "他们不谈武功，只谈那笔先拿走的钱。", "还上，赖掉，或者替他们做一件脏事。"],
+    choices: [
+      { id: "pay", label: "把债还上", outcomes: [
+        O(100, ["你把铜钱数给他们。炉火让开一条路。", "这笔账清了。门还没有因此变成你的。"], { copper: -40, rep: 1, flag: { k: "debt-settled", v: 1 }, clearFlag: "debt-liehuo" })
+      ]},
+      { id: "break", label: "赖掉，并且说出去", outcomes: [
+        O(100, ["你说这笔钱是套。他们拔了刀。", "烈火教从此不让你靠近外坛。"], { fight: "rival-fire", rep: -2, mark: ["bar:liehuo"], flag: { k: "debt-settled", v: 1 }, clearFlag: "debt-liehuo" })
+      ]},
+      { id: "dirty", label: "替他们做一件脏事", outcomes: [
+        O(100, ["你按他们的话说了一句假话，指给巡卫一条错路。", "债消了。禅武院和金顶庵若知道，门会关得更死。"], { copper: 12, rep: -4, mark: ["side:liehuo", "night-errand"], flag: { k: "debt-settled", v: 1 }, clearFlag: "debt-liehuo" })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-debt-night", once: true, needFlag: "debt-liehuo", unlessFlag: "debt-settled", when: ["town"], time: 3, timeStrict: true, weight: 6, cooldown: 1,
+    title: "夜里有人来收债",
+    text: ["青石镇的夜里，客栈门外站着一个灰袍人。镇上仍让他进来。他不进你的门派，只进这笔账。", "炉火不在这里。债在。", "镇门没有关。这笔钱关的是你自己。"],
+    choices: [
+      { id: "pay", label: "在镇上还清", outcomes: [
+        O(100, ["你把铜钱从门缝里递出去。他数完就走。镇还是中立的。"], { copper: -40, flag: { k: "debt-settled", v: 1 }, clearFlag: "debt-liehuo" })
+      ]},
+      { id: "hide", label: "装睡不应", outcomes: [
+        O(100, ["他敲了三下，留下一句：外坛见。", "镇门没有关。你的债还在。"], { mood: -3 })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-raid", once: true, when: ["travel"], placeTags: ["waste"], time: 3, timeStrict: true, weight: 5, cooldown: 1,
+    title: "荒原上的夜袭",
+    text: ["雁门荒原的夜里，一队人把药箱卸在沼西的风里。箱子上有毒沼宗的记号。", "抢走，这一档他们会记你的脚步。走开，风还是干的。", "这不是白天的狼。是一箱别人的药。"],
+    choices: [
+      { id: "take", label: "抢走药箱", outcomes: [
+        O(100, ["你抱起药箱就走。里面是毒囊和一叠铜钱。", "云游帮若知道，会当你帮他们出了口气。毒沼宗不会。"], { copper: 26, items: [{ id: "poisonbag", n: 1 }, { id: "du", n: 1 }], rep: -2, mark: ["bar:duzhao", "side:yunyou", "night-raid"] })
+      ]},
+      { id: "leave", label: "不碰箱子", outcomes: [
+        O(100, ["你从草里绕开。箱子还在。你没有变成那一队人的仇家。"], { pass: "raid", mood: -1 })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-raid-echo", once: true, needFlag: "night-raid", when: ["travel"], placeTags: ["waste", "poison"], weight: 6, cooldown: 1,
+    title: "沼边认得你的脚步",
+    text: ["荒原西边的甜腥更近了。有人在草里喊你昨晚的方向。", "药箱已经不在你手里的样子，他们不信。", "寨门不会再当你是过路的。"],
+    choices: [
+      { id: "stand", label: "站住", outcomes: [
+        O(100, ["你站住了。对方没有立刻扑上来，只把路让得更窄。", "再往寨门走，会疼。"], { rep: -1 })
+      ]},
+      { id: "run", label: "趁夜离开", outcomes: [
+        O(100, ["你退回荒原。脚步还是你的。他们已经记住了。"], { prof: { qing: 2 }, mood: -2 })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-town-night", when: ["town"], time: 3, timeStrict: true, placeTags: ["town"], weight: 4, cooldown: 5,
+    title: "西市还亮着一盏灯",
+    text: ["青石镇夜里大多数门关了。西市敞院的灯还在，有人一下一下砸石锁。", "那是云游帮的夜课，不是客栈的更夫。", "过去看，还是回客栈。"],
+    choices: [
+      { id: "look", label: "在院门口看一会儿", outcomes: [
+        O(70, ["砸掌的人抬头看了你一眼，没有赶你。", "你把那一下沉劲看进眼里。"], { potential: 3, prof: { fist: 1 } }),
+        O(30, ["院里的人说今夜不收徒，把门带上了。你只听见最后一掌。"], { potential: 1 })
+      ]},
+      { id: "back", label: "回客栈", outcomes: [
+        O(100, ["你没有进院。灯还亮着，镇还是中立的。"], { mp: 4 })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-waste-night", when: ["travel"], placeTags: ["waste"], time: 3, timeStrict: true, weight: 4, cooldown: 5,
+    title: "荒原的夜不是雨",
+    text: ["夜里的雁门荒原没有亭子可避。马蹄声从东边来，又远了。", "干土里有一串新的蹄印，比白天的狼踪更直。", "顺着蹄印看，还是贴着草走。"],
+    choices: [
+      { id: "track", label: "看那串蹄印", check: { stat: "agi", dc: 12 },
+        success: { text: ["你在蹄印断掉的地方捡到一只散掉的钱袋。马匪已经走远。"], effects: { copper: 12, prof: { qing: 1 } } },
+        fail: { text: ["蹄印把你引到一处低洼。风灌进来，人没见着，寒气先到了。"], effects: { cold: 1, hp: -8 } }
+      },
+      { id: "grass", label: "贴着草走", outcomes: [
+        O(100, ["你不追马。荒原的夜只剩下风。"], { mood: -1 })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-valley-dusk", when: ["travel"], placeTags: ["creek"], time: 2, timeStrict: true, weight: 4, cooldown: 5,
+    title: "河谷黄昏有船",
+    text: ["黄昏的清溪比正午静。芦苇里泊着一条空船，桨还是湿的。", "岸上有人影一闪，没有叫你。", "这不是官道上的雨亭。"],
+    choices: [
+      { id: "boat", label: "看看那条船", outcomes: [
+        O(55, ["船里有一包没带走的干粮。人已经上岸了。"], { items: [{ id: "cao", n: 1 }], copper: 4 }),
+        O(45, ["你刚踏上船板，浅滩里有人拽桨。这一下不像买卖。"], { fight: "pirate", hp: -6 })
+      ]},
+      { id: "bank", label: "只走岸", outcomes: [
+        O(100, ["你没有上船。芦苇里的人影也没有跟出来。"], { pass: "boat" })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-forbid-night", when: ["travel"], placeTags: ["forbid"], time: 3, timeStrict: true, weight: 4, cooldown: 5,
+    title: "禁地夜里的炉火",
+    text: ["禁地外围的夜里，东边是残石，西边有一星炉火。", "火不是巡卫的灯。巡卫的灯更白。", "往火那边看一眼，还是贴着禁石走。"],
+    choices: [
+      { id: "fire", label: "往炉火看一眼", outcomes: [
+        O(100, ["炉火边上有人影，没有立刻过来。你记住了外坛的位置。", "再往西，就是烈火教的门。"], { potential: 2, flag: { k: "saw-liehuo-fire", v: 1 } })
+      ]},
+      { id: "stone", label: "贴着禁石走", outcomes: [
+        O(100, ["你没有靠近那星火。禁地还是禁地。"], { pass: "fire" })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-led-shade", once: true, unlessFlag: "found-youling", when: ["travel"], placeTags: ["deepwood"], weight: 4, cooldown: 1,
+    title: "有人往背阴处走",
+    text: ["苍莽林里有个人不打灯，只往背阴的坡上走。他没有回头叫你。", "那条路路口没有牌子。跟着，或者当没看见。", "寒气比林子里更重。"],
+    choices: [
+      { id: "follow", label: "跟着走", outcomes: [
+        O(100, ["坡上的风一下子冷了。石床半埋在土里，寒居没有匾。", "带路的人进门就不见了。你自己站在门口。"], { flag: { k: "found-youling", v: 1 }, go: "youling" })
+      ]},
+      { id: "stay", label: "不跟", outcomes: [
+        O(100, ["你停在有光的地方。那个人没再出来。", "脚印还在。你若自己去看，也许还能找到。"], { pass: "shade" })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-led-mist", once: true, unlessFlag: "found-yunhe", when: ["travel"], placeTags: ["creek"], weight: 4, cooldown: 1,
+    title: "雾里有人招手",
+    text: ["清溪上游的雾比下游厚。雾里有人招了一下手，又不见了。", "不是水贼的钩子。脚步轻得像不想留印。", "跟着雾走，或者留在看得见芦苇的地方。"],
+    choices: [
+      { id: "follow", label: "跟着雾走", outcomes: [
+        O(100, ["雾开了一线。谷口没有牌子，石上站着一个像要走的人。", "你到了云鹤谷。这地方不写在任何名录上。"], { flag: { k: "found-yunhe", v: 1 }, go: "yunhe" })
+      ]},
+      { id: "stay", label: "留在芦苇边", outcomes: [
+        O(100, ["你没有进雾。鹤羽还可能落在岸上。路不一定只有这一次。"], { pass: "mist" })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-cold-name", once: true, needFlag: "cold-name", when: ["town", "talk"], weight: 4, cooldown: 1,
+    title: "你冷漠的传言",
+    text: ["茶棚换了一拨人，话还是那句：有个过路的，看见事就走。", "没人要你认。可你再开口，他们会先想起来。", "这句不是今天才有的。是你走过之后留下的。"],
+    choices: [
+      { id: "hear", label: "听完", outcomes: [
+        O(100, ["你听完了。没有人赶你。座位却空出一截。"], { mood: -2 })
+      ]},
+      { id: "leave", label: "换一张桌子", outcomes: [
+        O(100, ["你换到角落。传闻没有跟着碗走，它留在原来的桌上。"], { rep: -1 })
       ]}
     ]
   });

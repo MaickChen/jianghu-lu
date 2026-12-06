@@ -97,11 +97,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
 
   function renderWorld() {
     var p = JH.PLACES[state.place];
-    var exitList = typeof p.exits === "function" ? p.exits(state) : (p.exits || []);
-    var exits = exitList.filter(function (e) {
-      if (e.to === "backhill" && state.sect !== (state.visiting || state.sect)) return false;
-      return true;
-    }).map(function (e) {
+    var exitList = JH.exitsOf ? JH.exitsOf(state.place, state) : (typeof p.exits === "function" ? p.exits(state) : (p.exits || []));
+    var exits = exitList.map(function (e) {
       return "<button class=\"exit\" type=\"button\" data-go=\"" + e.to + "\"><span class=\"dir\">" + esc(e.dir) + "</span><span class=\"to\">" + esc(e.label) + "</span></button>";
     }).join("");
     var rows = JH.nearbyOf(state).map(function (n) {
@@ -118,6 +115,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
         : n.kind === "trial" ? "data-trial=\"" + n.id + "\""
         : n.kind === "join" ? "data-join=\"" + n.id + "\""
         : n.kind === "joinlist" ? "data-joinlist=\"1\""
+        : n.kind === "trace" ? "data-trace=\"" + n.id + "\""
         : n.kind === "realm" ? "data-realm=\"" + n.id + "\""
         : "data-npc=\"" + n.id + "\"";
       return "<button class=\"row\" type=\"button\" " + attrs + "><span class=\"name\">" + esc(n.name) + "</span><span class=\"" + tagClass + "\">" + esc(tag) + "</span></button>";
@@ -216,7 +214,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
         "<div class=\"who\" style=\"text-align:left\"><p>尚未拜师。可以在这里空练。</p></div>" +
         drillMarkup("演练") +
         (state.insight ? "<p class=\"prose\" id=\"insight\">今日所悟 · " + esc(state.insight) + "</p>" : "") +
-        "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-joinlist\">查看拜师门槛</button></div>";
+        "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-joinlist\">" + (JH.placeSect && JH.placeSect(state.place) ? "这一门的门槛" : "各派的门在哪") + "</button></div>";
       return;
     }
     var sect = JH.SECTS[state.sect];
@@ -1114,10 +1112,10 @@ var JH = globalThis.JH || (globalThis.JH = {});
       },
       {
         kicker: "序",
-        title: "十扇门",
+        title: "各处的门",
         paragraphs: [
-          "镇北的土路分成许多小路，通向十扇还关着的门。禅武、清微、剑岳、云游，再往深处还有幽陵、毒沼、烈火、碧屿、云鹤、金顶。",
-          "守门人只认门槛。拳脚、兵器、心性，一样一样写在嘴上。不够格的人可以站在门外看，不能拜进去。"
+          "门不在同一条路上。云游帮在青石镇的市集里。禅武院在镇北更远的山路上，金顶庵在镇南。清微和剑岳是两座山。碧屿要坐船。毒沼在荒原西，烈火在禁地边上。还有两处，路口没有牌子。",
+          "守门人只认门槛。不够格可以在门外看，不能拜进去。结了仇的门，不会当你是过路的。"
         ]
       },
       {
@@ -1158,26 +1156,55 @@ var JH = globalThis.JH || (globalThis.JH = {});
   }
 
   function renderJoinList() {
-    var look = draft.look && JH.SECTS[draft.look] ? draft.look : "yunyou";
-    draft.look = look;
-    var cards = JH.SECT_ORDER.map(function (id) {
-      var s = JH.SECTS[id];
-      var check = JH.joinCheck(state, id);
-      var req = JH.JOIN[id] || { blurb: "门槛未定。" };
-      var status = check.ok ? "门槛已够，可以拜师。" : check.missing.join("；");
-      return "<button class=\"sect-card" + (look === id ? " on" : "") + "\" type=\"button\" data-join-pick=\"" + id + "\">" +
-        "<div class=\"n\">" + esc(s.name) + "</div><div class=\"t\">" + esc(s.temper) + "</div>" +
-        "<div class=\"t\">" + esc(req.blurb) + (req.trial ? " · 试炼：" + esc(req.trialName) : "") + "</div>" +
-        "<div class=\"t\">" + esc(status) + "</div></button>";
-    }).join("");
-    var check = JH.joinCheck(state, look);
-    var label = check.ok ? ("拜入" + JH.SECTS[look].name) : (check.missing[0] || "尚未够格");
-    $("boot").innerHTML =
-      "<h1>拜师</h1><p class=\"boot-lead\">门槛写在每张帖上。不够的，按钮也不会放你进去。</p>" +
-      "<div class=\"boot-scroll sect-scroll\">" + cards + "</div>" +
-      "<div class=\"boot-foot\"><button class=\"btn btn-ink\" type=\"button\" id=\"btn-join-do\"" + (check.ok ? "" : " disabled") + ">" + esc(label) + "</button>" +
-      "<button class=\"linkish\" type=\"button\" id=\"btn-join-close\">返回</button></div>";
-    $("boot").classList.remove("hidden");
+    var id = JH.placeSect && JH.placeSect(state.place);
+    if (!id || !JH.SECTS[id]) {
+      showSheet({
+        kicker: "拜师",
+        title: "没有总名录",
+        paragraphs: [
+          "门槛写在各派自己的门上，不写在镇北山道。",
+          "云游帮在镇西的敞院。禅武院在镇北的山路尽头，金顶庵在镇南。清微在官道东北的岭上，剑岳在北坡东边的崖上。碧屿要从清溪或北渡摇船。毒沼在荒原西北，烈火在禁地西边。",
+          "云鹤谷和幽陵派不写在任何帖上。你得自己找到，或有人带你去。"
+        ],
+        buttons: [{ id: "ok", label: "知道了", primary: true }],
+        onAct: function () { hideModal(); }
+      });
+      return;
+    }
+    var sect = JH.SECTS[id];
+    var req = JH.JOIN[id] || { blurb: "门槛未定。" };
+    var check = JH.joinCheck(state, id);
+    var stance = JH.doorStance ? JH.doorStance(state, id) : null;
+    var paras = [sect.gateDesc, req.blurb + (req.trial ? " 试炼：" + req.trialName + "。" : "")];
+    if (stance && stance.line) paras.push(stance.line);
+    paras.push(check.ok ? "门槛你够了。" : check.missing.join("；"));
+    var buttons = [{ id: "close", label: "离开" }];
+    if (check.ok && !(stance && stance.block)) buttons.unshift({ id: "do-join", label: "请求拜师", primary: true });
+    showSheet({
+      kicker: "门槛",
+      title: sect.name,
+      paragraphs: paras,
+      buttons: buttons,
+      onAct: function (act) {
+        hideModal();
+        if (act !== "do-join") return;
+        var did = JH.joinSect(state, id);
+        toast(did.text);
+        if (!did.ok) return;
+        commit();
+        showTab("sect");
+        renderAll();
+        var way = JH.SECT_WAY && JH.SECT_WAY[state.sect];
+        if (!way) { maybeLife("join"); return; }
+        showSheet({
+          kicker: "拜师",
+          title: JH.SECTS[state.sect].name,
+          paragraphs: [way.rite, "门规 · " + way.rule],
+          buttons: [{ id: "ok", label: "记下了", primary: true }],
+          onAct: function () { hideModal(); maybeLife("join"); }
+        });
+      }
+    });
   }
 
   function showDeath(confirming) {
@@ -1405,6 +1432,14 @@ var JH = globalThis.JH || (globalThis.JH = {});
         return;
       }
       if (e.target.closest("[data-joinlist]") || e.target.id === "btn-joinlist") { renderJoinList(); return; }
+      var traceBtn = e.target.closest("[data-trace]");
+      if (traceBtn) {
+        var traced = JH.followTrace(state, traceBtn.dataset.trace);
+        toast(traced.text);
+        commit("presence");
+        renderAll();
+        return;
+      }
       var gateBtn = e.target.closest("[data-gate]");
       if (gateBtn) {
         state.visiting = gateBtn.dataset.gate;
