@@ -65,7 +65,7 @@ JH.pushLog = function (state, line) {
 
 function rollAttrs(sect) {
   var w = sect.weights;
-  var attrs = { str: 8, agi: 8, con: 8, int: 8, will: 8 };
+  var attrs = { str: 8, agi: 8, con: 8, int: 8, will: 8, luck: 10 };
   var keys = Object.keys(w);
   var sum = keys.reduce(function (s, k) { return s + w[k]; }, 0);
   var left = 22;
@@ -79,6 +79,27 @@ function rollAttrs(sect) {
   return attrs;
 }
 JH.previewAttrs = rollAttrs;
+
+JH.luckOf = function (state) {
+  if (!state || !state.attrs || state.attrs.luck == null || state.attrs.luck === "") return 10;
+  return state.attrs.luck | 0;
+};
+
+// 10 is the shared start. A few points above a thin 6 already tilts the road;
+// each further point moves fortune and danger a little, and the tilt caps.
+JH.luckBias = function (state) {
+  return JH.clamp((JH.luckOf(state) - 6) * 0.01, -0.1, 0.12);
+};
+
+JH.luckOutcomeMul = function (state, effects) {
+  var e = effects || {};
+  var harm = (e.hp && e.hp < 0) || e.injury || e.poison || e.deviation || e.fight || (e.cold && e.cold > 0);
+  var boon = (e.copper && e.copper > 0) || (e.items && e.items.length) || (e.exp && e.exp > 0);
+  var bias = JH.luckBias(state);
+  if (harm && !boon) return Math.max(0.5, 1 - bias * 3.2);
+  if (boon && !harm) return 1 + bias * 3.2;
+  return 1;
+};
 
 JH.attackPower = function (state) {
   var weapon = (JH.worn && JH.worn(state, "weapon")) || { atk: 2, quality: "凡铁" };
@@ -107,9 +128,11 @@ JH.sectStyle = function (state) {
 };
 
 JH.stageOf = function (realm) {
-  if (realm <= 0) return 1;
-  if (realm === 1) return 2;
-  return 3;
+  var n = (realm | 0) + 1;
+  if (n < 1) n = 1;
+  var max = JH.STAGES && JH.STAGES.length ? JH.STAGES.length : 6;
+  if (n > max) n = max;
+  return n;
 };
 
 JH.mpCost = function (skill) {
@@ -690,17 +713,22 @@ JH.travel = function (state, to) {
 JH.explore = function (state) {
   var p = placeOf(state.place);
   if (!p || p.safe) return { type: "text", text: "这里不必再搜。" };
+  var bias = JH.luckBias(state);
+  var over = Math.max(0, (p.danger || 0) - (state.realm || 0));
+  var fightAt = JH.clamp(0.34 - bias * 1.7 + over * 0.045, 0.1, 0.62);
+  var lootAt = JH.clamp(0.62 + bias * 1.35, fightAt + 0.16, 0.9);
   var r = Math.random();
   var hotRoad = state.flags && state.flags["road-hot"] && (p.tags || []).indexOf("road") >= 0 && p.encounters && p.encounters.length;
-  if (hotRoad && Math.random() < 0.55) {
+  if (hotRoad && Math.random() < JH.clamp(0.58 - bias * 1.5, 0.22, 0.78)) {
     var hotId = p.encounters.indexOf("bandit") >= 0 ? "bandit" : p.encounters[0];
     return { type: "fight", monsterId: hotId, text: "有人在路边认出了你。这一架躲不开。" };
   }
-  if (r < 0.32 && p.encounters && p.encounters.length) {
+  if (r < fightAt && p.encounters && p.encounters.length) {
     var id = p.encounters[rand(p.encounters.length)];
     return { type: "fight", monsterId: id, text: "你拨开眼前的东西，正与" + JH.MONSTERS[id].name + "打了个照面。" };
   }
-  if (r < 0.62) {
+  if (r < lootAt) {
+    var findMul = JH.clamp(1 + bias * 1.6, 0.72, 1.4);
     var table = [
       { id: "yao", p: 0.35 },
       { id: "sand", p: 0.28 },
@@ -709,14 +737,14 @@ JH.explore = function (state) {
     ];
     if (p.sectBias && JH.SECT_FIND[state.sect]) table.push({ id: JH.SECT_FIND[state.sect], p: 0.55 });
     (p.find || []).forEach(function (fid) { table.push({ id: fid, p: 0.22 }); });
-    var hits = table.filter(function (t) { return JH.ITEMS[t.id] && Math.random() < t.p; });
+    var hits = table.filter(function (t) { return JH.ITEMS[t.id] && Math.random() < Math.min(0.92, t.p * findMul); });
     if (hits.length) {
       var hit = hits[rand(hits.length)];
       JH.addItem(state, hit.id, 1);
       JH.pushLog(state, "你找到了" + JH.ITEMS[hit.id].name + "。");
       return { type: "loot", text: "你找到了" + JH.ITEMS[hit.id].name + "。", item: hit.id };
     }
-    var coin = randBetween(4, 12);
+    var coin = randBetween(4, 12) + Math.max(0, Math.round(bias * 22));
     state.copper += coin;
     return { type: "loot", text: "你在石缝里摸出 " + coin + " 文铜钱。" };
   }
@@ -1108,6 +1136,8 @@ JH.eventContext = function (state, monster) {
     practiceCount: state.practiceCount || 0,
     lastEvent: state.lastEvent || null,
     recentEvents: state.recentEvents || [],
+    luckBias: JH.luckBias(state),
+    overDanger: Math.max(0, ((p && p.danger) || 0) - (state.realm || 0)),
     sect: state.sect,
     justTurned: !!(state.flags && state.flags.justTurned),
     threadBeats: (function () {
@@ -1162,7 +1192,37 @@ function eventWeight(e, ctx) {
   if (!ctx.relax && e.placeTags && e.placeTags.some(function (t) { return ctx.placeTags.indexOf(t) >= 0; })) w *= 2.2;
   if (!ctx.relax && e.enemyTags && e.enemyTags.some(function (t) { return ctx.enemyTags.indexOf(t) >= 0; })) w *= 2.2;
   if (e.time != null && e.time === ctx.time) w *= 1.5;
+  var bias = ctx.luckBias || 0;
+  if ((bias || ctx.overDanger) && (e.pool === "life" || e.pool === "combat")) {
+    var tone = eventTone(e);
+    if (bias && tone === "danger") w *= Math.max(0.55, 1 - bias * 2.5);
+    else if (bias && tone === "fortune") w *= 1 + bias * 2.5;
+    if (tone === "danger" && ctx.overDanger) w *= 1 + ctx.overDanger * 0.22 * Math.max(0.45, 1 - bias * 4);
+  }
   return w;
+}
+JH.eventWeight = eventWeight;
+
+function toneOf(effects) {
+  if (!effects) return 0;
+  var score = 0;
+  if (effects.fight) score -= 2;
+  if (effects.hp && effects.hp <= -8) score -= 1;
+  if (effects.injury || effects.poison || effects.deviation) score -= 1;
+  if ((effects.copper && effects.copper > 0) || (effects.items && effects.items.length)) score += 1;
+  return score;
+}
+
+function eventTone(e) {
+  var score = 0;
+  (e.choices || []).forEach(function (c) {
+    (c.outcomes || []).forEach(function (o) { score += toneOf(o.effects); });
+    if (c.success) score += toneOf(c.success.effects);
+    if (c.fail) score += toneOf(c.fail.effects);
+  });
+  if (score <= -2) return "danger";
+  if (score >= 2) return "fortune";
+  return "mixed";
 }
 
 JH.pickEvent = function (pool, ctx) {
@@ -1321,6 +1381,13 @@ JH.applyEffects = function (state, effects, battle) {
     lines.push("潜能 +" + effects.potential + "。");
   }
   if (effects.copper) state.copper = Math.max(0, state.copper + effects.copper);
+  if (effects.luck) {
+    if (!state.attrs) state.attrs = {};
+    var beforeLuck = state.attrs.luck == null ? 10 : (state.attrs.luck | 0);
+    var nextLuck = JH.clamp(beforeLuck + (effects.luck | 0), 1, 24);
+    state.attrs.luck = nextLuck;
+    if (nextLuck !== beforeLuck) lines.push(nextLuck > beforeLuck ? "福缘厚了一分。" : "福缘薄了一分。");
+  }
   if (effects.rep) {
     var r = effects.rep;
     if (r > 0 && state.status.precept > 0) r = Math.ceil(r / 2);
@@ -1417,15 +1484,19 @@ JH.resolveChoice = function (state, event, choiceId, battle) {
     if (choice.check.stat === "int") bonus = Math.floor((state.prof.nei + state.attrs.int) / 40);
     if (choice.check.stat === "con") bonus = Math.floor(state.prof.nei / 30);
     if (choice.check.stat === "will") bonus = Math.floor(state.status.mood / 50);
+    if (event && event.pool === "life" && choice.check.stat !== "luck") bonus += Math.round(JH.luckBias(state) * 12);
     var ok = stat + bonus + rand(6) >= choice.check.dc;
     branch = ok ? choice.success : choice.fail;
   } else {
     var list = choice.outcomes || [];
-    var total = list.reduce(function (s, o) { return s + (o.w || 1); }, 0);
+    var weights = list.map(function (o) {
+      return Math.max(0.05, (o.w || 1) * JH.luckOutcomeMul(state, o.effects));
+    });
+    var total = weights.reduce(function (s, w) { return s + w; }, 0);
     var roll = Math.random() * total;
     branch = list[0];
     for (var i = 0; i < list.length; i++) {
-      roll -= list[i].w || 1;
+      roll -= weights[i];
       if (roll <= 0) { branch = list[i]; break; }
     }
   }
@@ -1912,6 +1983,7 @@ function rollDrops(state, battle) {
     var p = d.p;
     var it = JH.ITEMS[d.id];
     if (it && it.sect && it.sect === state.sect && place && place.sectBias) p = Math.min(0.9, p * 1.8);
+    p = Math.min(0.92, p * (1 + JH.luckBias(state) * 1.5));
     if (Math.random() < p) got.push(d.id);
   });
   if (place && place.sectBias && Math.random() < 0.4) {
@@ -2214,7 +2286,7 @@ JH.newGame = function (opts) {
     rep: 0,
     contrib: 0,
     realm: 0,
-    attrs: { str: 10, agi: 10, con: 10, int: 10, will: 10 },
+    attrs: { str: 10, agi: 10, con: 10, int: 10, will: 10, luck: 10 },
     prof: { fist: 8, weapon: 6, qing: 5, nei: 5 },
     skills: {},
     activeSkill: null,
@@ -2283,7 +2355,11 @@ JH.normalize = function (raw) {
   state.copper = Math.max(0, state.copper | 0);
   state.rep = state.rep | 0;
   state.contrib = Math.max(0, state.contrib | 0);
-  state.attrs = Object.assign({ str: 10, agi: 10, con: 10, int: 10, will: 10 }, state.attrs || {});
+  state.attrs = Object.assign({ str: 10, agi: 10, con: 10, int: 10, will: 10, luck: 10 }, state.attrs || {});
+  ["str", "agi", "con", "int", "will", "luck"].forEach(function (k) {
+    if (state.attrs[k] == null || state.attrs[k] === "") state.attrs[k] = 10;
+    else state.attrs[k] = state.attrs[k] | 0;
+  });
   state.prof = Object.assign({ fist: 0, weapon: 0, qing: 0, nei: 0 }, state.prof || {});
   state.skills = state.skills && typeof state.skills === "object" ? state.skills : {};
   Object.keys(state.skills).forEach(function (id) {

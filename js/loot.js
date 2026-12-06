@@ -179,6 +179,7 @@ JH.rollCombatGear = function (state, battle) {
   var boss = tags.indexOf("boss") >= 0;
   var early = ((state && state.realm) || 0) === 0 && ((state && state.level) || 1) < 5;
   var chance = (early ? 0.22 : 0.42) + danger * 0.12 + (elite ? 0.28 : 0) + (boss ? 0.4 : 0);
+  if (JH.luckBias) chance += JH.luckBias(state) * 0.55;
   if (Math.random() > Math.min(0.9, chance)) return null;
   var roll = Math.random() + danger * 0.08 + ((state.realm || 0) * 0.05) + (elite ? 0.12 : 0) + (boss ? 0.2 : 0);
   if (early) roll -= 0.28;

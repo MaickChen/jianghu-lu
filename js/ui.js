@@ -73,16 +73,14 @@ var JH = globalThis.JH || (globalThis.JH = {});
   function renderStatus() {
     var title = "江湖路";
     var mark = "江湖";
+    var titleHtml = "";
     if (state) {
       if (tab === "world") {
         title = JH.placeName(state);
         mark = JH.TIME_NAMES[state.time] || "";
       } else if (tab === "char") {
-        title = state.name;
+        titleHtml = esc(state.name) + "<span class=\"head-coin\">" + state.copper + "文</span>";
         mark = JH.REALMS[state.realm].name;
-      } else if (tab === "bag") {
-        title = "行囊";
-        mark = state.copper + "文";
       } else {
         title = state.sect && JH.SECTS[state.sect] ? JH.SECTS[state.sect].name : "散人";
         mark = "门派";
@@ -91,7 +89,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
       setBar($("mp-bar"), $("mp-num"), state.mp, JH.maxMp(state));
       ailments();
     }
-    $("place-name").textContent = title;
+    if (titleHtml) $("place-name").innerHTML = titleHtml;
+    else $("place-name").textContent = title;
     $("mark").textContent = mark;
   }
 
@@ -139,6 +138,114 @@ var JH = globalThis.JH || (globalThis.JH = {});
       (logs ? "<div class=\"section-label\">近 况</div><div class=\"log-mini\">" + logs + "</div>" : "");
   }
 
+  function radarSvg() {
+    var axes = [
+      ["力量", state.attrs.str | 0],
+      ["身法", state.attrs.agi | 0],
+      ["根骨", state.attrs.con | 0],
+      ["悟性", state.attrs.int | 0],
+      ["心性", state.attrs.will | 0],
+      ["福缘", state.attrs.luck == null ? 10 : (state.attrs.luck | 0)]
+    ];
+    var cx = 180;
+    var cy = 122;
+    var R = 68;
+    var peak = 20;
+    axes.forEach(function (a) { if (a[1] > peak) peak = a[1]; });
+    function pt(i, radius) {
+      var ang = -Math.PI / 2 + i * Math.PI / 3;
+      return [cx + radius * Math.cos(ang), cy + radius * Math.sin(ang)];
+    }
+    function poly(radiusAt) {
+      var pts = [];
+      for (var i = 0; i < 6; i++) {
+        var p = radiusAt(i);
+        pts.push(p[0].toFixed(1) + "," + p[1].toFixed(1));
+      }
+      return pts.join(" ");
+    }
+    var grid = "<polygon points=\"" + poly(function (i) { return pt(i, R); }) + "\" class=\"rg rg-fill\"/>" +
+      "<polygon points=\"" + poly(function (i) { return pt(i, R * 0.5); }) + "\" class=\"rg\"/>";
+    var spokes = "";
+    for (var i = 0; i < 6; i++) {
+      var outer = pt(i, R);
+      spokes += "<line x1=\"" + cx + "\" y1=\"" + cy + "\" x2=\"" + outer[0].toFixed(1) + "\" y2=\"" + outer[1].toFixed(1) + "\" class=\"rg\"/>";
+    }
+    var data = "<polygon points=\"" + poly(function (i) {
+      return pt(i, R * Math.max(0, axes[i][1]) / peak);
+    }) + "\" class=\"rd\"/>";
+    var dots = "";
+    var labels = "";
+    for (var j = 0; j < 6; j++) {
+      var frac = Math.max(0, axes[j][1]) / peak;
+      var dp = pt(j, R * frac);
+      dots += "<circle cx=\"" + dp[0].toFixed(1) + "\" cy=\"" + dp[1].toFixed(1) + "\" r=\"2.6\" class=\"rdot\"/>";
+      var ang = -Math.PI / 2 + j * Math.PI / 3;
+      var cos = Math.cos(ang);
+      var sin = Math.sin(ang);
+      var lx = cx + 96 * cos;
+      var ly = cy + 96 * sin;
+      var anchor = "middle";
+      if (cos > 0.35) anchor = "start";
+      else if (cos < -0.35) anchor = "end";
+      if (sin < -0.5) ly -= 4;
+      else if (sin > 0.5) ly += 14;
+      else ly += 4;
+      labels += "<text x=\"" + lx.toFixed(1) + "\" y=\"" + ly.toFixed(1) + "\" text-anchor=\"" + anchor + "\" class=\"rl\"><tspan>" + axes[j][0] + "</tspan><tspan class=\"rn\" dx=\"5\">" + axes[j][1] + "</tspan></text>";
+    }
+    var aria = axes.map(function (a) { return a[0] + " " + a[1]; }).join("，");
+    return "<svg class=\"radar\" viewBox=\"0 0 360 248\" role=\"img\" aria-label=\"" + esc(aria) + "\">" + grid + spokes + data + dots + labels + "</svg>";
+  }
+
+  function profSvg() {
+    var rows = [
+      ["拳脚", state.prof.fist || 0],
+      ["兵器", state.prof.weapon || 0],
+      ["轻功", state.prof.qing || 0],
+      ["内功", state.prof.nei || 0]
+    ];
+    var cap = 24;
+    rows.forEach(function (row) { if (row[1] > cap) cap = row[1]; });
+    var radius = 22;
+    var circ = 2 * Math.PI * radius;
+    var parts = rows.map(function (row, i) {
+      var x = 14 + i * 84;
+      var frac = Math.max(0, Math.min(1, row[1] / cap));
+      var dash = circ * frac;
+      if (frac >= 0.995) dash = circ - 0.5;
+      var arc = frac > 0
+        ? "<circle cx=\"32\" cy=\"30\" r=\"" + radius + "\" fill=\"none\" stroke=\"#9b2d20\" stroke-width=\"4.5\" stroke-linecap=\"round\" stroke-dasharray=\"" + dash.toFixed(2) + " " + circ.toFixed(2) + "\" transform=\"rotate(-90 32 30)\"/>"
+        : "";
+      return "<g transform=\"translate(" + x + ",2)\">" +
+        "<circle cx=\"32\" cy=\"30\" r=\"" + radius + "\" fill=\"rgba(255,252,245,0.55)\" stroke=\"rgba(26,20,16,0.16)\" stroke-width=\"4.5\"/>" +
+        arc +
+        "<text x=\"32\" y=\"35\" text-anchor=\"middle\" class=\"pv\">" + row[1] + "</text>" +
+        "<text x=\"32\" y=\"74\" text-anchor=\"middle\" class=\"pk\">" + row[0] + "</text></g>";
+    }).join("");
+    var label = rows.map(function (row) { return row[0] + " " + row[1]; }).join("，");
+    return "<svg class=\"prof\" viewBox=\"0 0 348 82\" role=\"img\" aria-label=\"熟练 " + esc(label) + "\">" + parts + "</svg>";
+  }
+
+  function bagRows() {
+    var n = 0;
+    var rows = state.bag.map(function (it) {
+      var meta = JH.ITEMS[it.id];
+      if (!meta || it.qty <= 0) return "";
+      n += 1;
+      var ref = (it.gear && it.gear.uid) || it.id;
+      var equipped = state.equip.weapon === ref || state.equip.armor === ref || state.equip.accessory === ref;
+      var qty = it.qty > 1 ? " ×" + it.qty : "";
+      var name = JH.gearName ? JH.gearName(it) : meta.name;
+      var line = it.gear && JH.gearLine ? JH.gearLine(it) : JH.itemUseLine(meta);
+      var rar = it.gear && JH.RARITY[it.gear.rarity];
+      var q = rar && rar.name !== "凡品" ? "<span class=\"tag " + rar.cls + "\">" + esc(rar.name) + "</span>" : (meta.quality ? "<span class=\"tag gold\">" + esc(JH.qualityLabel ? JH.qualityLabel(meta.quality) : meta.quality) + "</span>" : "");
+      var tag = equipped ? "<span class=\"tag ok\">已装备</span>" : q;
+      return "<button class=\"row\" type=\"button\" data-item=\"" + esc(ref) + "\">" + JH.itemIcon(it.id) +
+        "<span class=\"item-copy\"><span class=\"name " + (rar ? rar.cls : "") + "\">" + esc(name) + qty + "</span><div class=\"sub\">" + esc(line) + "</div></span>" + tag + "</button>";
+    }).join("");
+    return { html: rows, n: n };
+  }
+
   function renderChar() {
     var stageId = previewStage || JH.stageOf(state.realm);
     var st = JH.STAGES[stageId - 1];
@@ -146,13 +253,6 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var previewing = stageId !== JH.stageOf(state.realm);
     var need = JH.expNeed(state.level);
     var pct = Math.min(100, (state.exp / need) * 100);
-    var cards = JH.STAGES.map(function (s) {
-      var on = s.id === stageId ? " on" : "";
-      return "<button class=\"stage-card" + on + "\" type=\"button\" data-preview=\"" + s.id + "\"><img src=\"" + s.img + "\" alt=\"" + esc(s.name) + "\"><span>" + esc(s.name) + "</span></button>";
-    }).join("");
-    var attrs = [
-      ["力量", state.attrs.str], ["身法", state.attrs.agi], ["根骨", state.attrs.con], ["悟性", state.attrs.int], ["心性", state.attrs.will]
-    ].map(function (a) { return "<div class=\"attr\"><span class=\"k\">" + a[0] + "</span><span class=\"v\">" + a[1] + "</span></div>"; }).join("");
     var skills = Object.keys(state.skills).map(function (id) {
       return JH.SKILLS[id].name + " " + JH.layerName(state.skills[id].lv);
     }).join(" · ");
@@ -167,45 +267,30 @@ var JH = globalThis.JH || (globalThis.JH = {});
       return "<button class=\"slot\" type=\"button\" data-slot=\"" + pair[1] + "\">" + mark +
         "<span class=\"slot-copy\"><span class=\"k\">" + pair[0] + "</span><span class=\"name " + rar + (meta ? "" : " empty") + "\">" + esc(name) + "</span><span class=\"sub\">" + esc(use) + "</span></span></button>";
     }).join("");
+    var bag = bagRows();
+    var sectName = state.sect && JH.SECTS[state.sect] ? JH.SECTS[state.sect].name : "散人";
+    var traitLine = (state.traits || []).map(function (id) { return JH.TRAITS[id] ? JH.TRAITS[id].name : ""; }).filter(Boolean).join(" · ");
     $("screen-char").innerHTML =
-      "<div class=\"portrait-panel\"><div class=\"portrait-frame\">" +
-      "<img src=\"" + st.img + "\" alt=\"" + esc(state.name) + "\">" +
-      "<span class=\"portrait-badge\">" + esc(st.name) + "</span>" +
-      "<span class=\"preview-tag" + (previewing ? " show" : "") + "\">预览</span></div>" +
-      "<div class=\"who\"><h2>" + esc(state.name) + "</h2><p>" + esc(state.sect && JH.SECTS[state.sect] ? JH.SECTS[state.sect].name : "散人") + " · " + esc(realm.name) + " · " + state.level + " 级</p>" +
-      "<button class=\"linkish\" type=\"button\" id=\"btn-mp\">同入江湖</button></div>" +
-      "<div class=\"xp\"><div class=\"bar-meta\"><span>经验</span><span>" + state.exp + "/" + need + "</span></div><div class=\"bar-track\"><div class=\"bar-fill xp\" style=\"width:" + pct + "%\"></div></div></div>" +
-      "<div class=\"stage-switch\">" + cards + "</div></div>" +
-      "<div class=\"attrs\">" + attrs + "</div>" +
-      "<div class=\"nums\"><span>攻击 " + JH.attackPower(state) + "</span><span>防御 " + JH.defensePower(state) + "</span></div>" +
-      "<div class=\"vitals\"><span>潜能 " + state.potential + "</span><span>铜钱 " + state.copper + "</span></div>" +
-      "<div class=\"mini-skills\">拳脚 " + state.prof.fist + " · 兵器 " + state.prof.weapon + " · 轻功 " + state.prof.qing + " · 内功 " + state.prof.nei + "</div>" +
-      "<div class=\"mini-skills\">" + esc(skills) + "</div>" +
-      ((state.traits || []).length ? "<div class=\"mini-skills\">这一世 · " + esc((state.traits || []).map(function (id) { return JH.TRAITS[id] ? JH.TRAITS[id].name : ""; }).filter(Boolean).join(" · ")) + "</div>" : "") +
+      "<div class=\"identity\">" +
+      "<button class=\"portrait-btn\" type=\"button\" id=\"btn-portrait\" aria-label=\"看形貌\"><img src=\"" + st.img + "\" alt=\"\">" +
+      "<span class=\"preview-tag" + (previewing ? " show" : "") + "\">预览</span></button>" +
+      "<div class=\"identity-copy\"><h2 class=\"id-name\"><span class=\"id-who\">" + esc(state.name) + "</span><span class=\"id-coin\">" + state.copper + "文</span></h2>" +
+      "<p class=\"id-sub\">" + esc(sectName) + " · " + esc(realm.name) + " · " + state.level + " 级</p>" +
+      "<div class=\"xp compact\"><div class=\"bar-meta\"><span>经验</span><span>" + state.exp + "/" + need + "</span></div><div class=\"bar-track\"><div class=\"bar-fill xp\" style=\"width:" + pct + "%\"></div></div></div></div></div>" +
+      radarSvg() +
+      "<div class=\"stat-chips\"><span class=\"stat-chip\">攻击 <b>" + JH.attackPower(state) + "</b></span><span class=\"stat-chip\">防御 <b>" + JH.defensePower(state) + "</b></span><span class=\"stat-chip\">潜能 <b>" + state.potential + "</b></span></div>" +
+      "<div class=\"prof-block\"><div class=\"prof-kicker\">熟练</div>" + profSvg() + "</div>" +
+      (skills ? "<div class=\"mini-skills\">" + esc(skills) + "</div>" : "") +
+      (traitLine ? "<div class=\"mini-skills\">这一世 · " + esc(traitLine) + "</div>" : "") +
       ((state.enyi | 0) > 0 ? "<div class=\"mini-skills\">恩义 " + (state.enyi | 0) + "</div>" : "") +
       "<div class=\"section-label\">装 备</div><div class=\"slots\">" + slots + "</div>" +
+      "<div class=\"section-label bag-head\"><span>行 囊</span><span class=\"bag-n\">" + bag.n + " 种</span></div>" +
+      "<div class=\"list\">" + (bag.html || "<p class=\"hint\">行囊空空。</p>") + "</div>" +
       "<div class=\"save-box\"><p>进度会自动保存在本机</p>" +
       "<div class=\"btn-row\"><button class=\"btn btn-ghost\" type=\"button\" id=\"btn-export\">导出存档</button><button class=\"btn btn-ghost\" type=\"button\" id=\"btn-import\">导入存档</button></div>" +
+      "<button class=\"linkish\" type=\"button\" id=\"btn-mp\">同入江湖</button>" +
       "<button class=\"linkish\" type=\"button\" id=\"btn-reset\">另起炉灶</button>" +
       "<div class=\"fineprint\">江湖路 · 单人可离线</div></div>";
-  }
-
-  function renderBag() {
-    var rows = state.bag.map(function (it) {
-      var meta = JH.ITEMS[it.id];
-      if (!meta || it.qty <= 0) return "";
-      var ref = (it.gear && it.gear.uid) || it.id;
-      var equipped = state.equip.weapon === ref || state.equip.armor === ref || state.equip.accessory === ref;
-      var qty = it.qty > 1 ? " ×" + it.qty : "";
-      var name = JH.gearName ? JH.gearName(it) : meta.name;
-      var line = it.gear && JH.gearLine ? JH.gearLine(it) : JH.itemUseLine(meta);
-      var rar = it.gear && JH.RARITY[it.gear.rarity];
-      var q = rar && rar.name !== "凡品" ? "<span class=\"tag " + rar.cls + "\">" + esc(rar.name) + "</span>" : (meta.quality ? "<span class=\"tag gold\">" + esc(JH.qualityLabel ? JH.qualityLabel(meta.quality) : meta.quality) + "</span>" : "");
-      var tag = equipped ? "<span class=\"tag ok\">已装备</span>" : q;
-      return "<button class=\"row\" type=\"button\" data-item=\"" + esc(ref) + "\">" + JH.itemIcon(it.id) +
-        "<span class=\"item-copy\"><span class=\"name " + (rar ? rar.cls : "") + "\">" + esc(name) + qty + "</span><div class=\"sub\">" + esc(line) + "</div></span>" + tag + "</button>";
-    }).join("");
-    $("screen-bag").innerHTML = "<div class=\"nums\"><span>铜钱 " + state.copper + " 文</span><span>" + state.bag.length + " 种</span></div><div class=\"list\" style=\"margin-top:10px\">" + (rows || "<p class=\"hint\">行囊空空。</p>") + "</div>";
   }
 
   function renderSect() {
@@ -258,8 +343,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
       "<p class=\"hint\">" + esc(advHint) + "</p>" +
       (pages >= 3 ? "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-pages\">拼合残页（" + pages + "）</button></div>" : (pages ? "<p class=\"hint\">九玄残页 " + pages + "/3</p>" : "")) +
       "<div class=\"section-label\">本 门 武 功</div>" + skills +
-      (learnable ? "<div class=\"section-label\">可 以 请 教</div>" + learnable : "") +
-      "<div class=\"btn-row\"><button class=\"btn btn-ghost\" type=\"button\" id=\"btn-mp-sect\">同入江湖</button></div>";
+      (learnable ? "<div class=\"section-label\">可 以 请 教</div>" + learnable : "");
   }
 
   function renderAll() {
@@ -267,13 +351,13 @@ var JH = globalThis.JH || (globalThis.JH = {});
     renderStatus();
     renderWorld();
     renderChar();
-    renderBag();
     renderSect();
   }
 
   function showTab(name) {
+    if (name === "bag") name = "char";
     tab = name;
-    ["world", "char", "bag", "sect"].forEach(function (id) {
+    ["world", "char", "sect"].forEach(function (id) {
       $("screen-" + id).classList.toggle("active", id === name);
     });
     Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (el) {
@@ -298,9 +382,12 @@ var JH = globalThis.JH || (globalThis.JH = {});
       var inner = b.html || esc(b.label || "");
       return "<button class=\"" + cls + "\" type=\"button\" data-act=\"" + esc(b.id) + "\">" + inner + "</button>";
     }).join("");
+    var titleHtml = opts.title
+      ? "<h3>" + esc(opts.title) + (opts.coin != null ? "<span class=\"head-coin\">" + opts.coin + "文</span>" : "") + "</h3>"
+      : "";
     sheet.innerHTML = (opts.art || "") + (opts.kicker ? "<div class=\"kicker\">" + esc(opts.kicker) + "</div>" : "") +
       (opts.mark ? "<div class=\"item-hero\">" + opts.mark + "</div>" : "") +
-      (opts.title ? "<h3>" + esc(opts.title) + "</h3>" : "") + paras +
+      titleHtml + (opts.extra || "") + paras +
       "<div class=\"sheet-actions\">" + buttons + "</div>";
     $("modal").classList.add("show");
     $("modal").dataset.lock = opts.lock ? "1" : "";
@@ -765,6 +852,33 @@ var JH = globalThis.JH || (globalThis.JH = {});
     return true;
   }
 
+  function showStages() {
+    var current = JH.stageOf(state.realm);
+    var stageId = previewStage || current;
+    var cards = JH.STAGES.map(function (s) {
+      var on = s.id === stageId ? " on" : "";
+      return "<button class=\"stage-card" + on + "\" type=\"button\" data-act=\"stage:" + s.id + "\"><img src=\"" + s.img + "\" alt=\"" + esc(s.name) + "\"><span>" + esc(s.name) + "</span></button>";
+    }).join("");
+    showSheet({
+      kicker: "形貌",
+      title: state.name,
+      coin: state.copper,
+      extra: "<div class=\"stage-switch\">" + cards + "</div>",
+      paragraphs: ["点一档，看走到那里是什么样子。眼下这一身是" + JH.STAGES[current - 1].name + "。"],
+      buttons: [{ id: "close", label: "收回", primary: true }],
+      onAct: function (act) {
+        if (act.indexOf("stage:") === 0) {
+          var id = Number(act.slice(6));
+          previewStage = id === current ? null : id;
+          hideModal();
+          renderChar();
+          return;
+        }
+        hideModal();
+      }
+    });
+  }
+
   function showShop(shopId) {
     var shop = JH.SHOPS[shopId];
     var buttons = shop.goods.map(function (g) {
@@ -773,7 +887,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
     buttons.push({ id: "close", label: "离开", primary: false });
     showSheet({
       kicker: shop.name,
-      title: "铜钱 " + state.copper + " 文",
+      title: state.name,
+      coin: state.copper,
       paragraphs: ["要什么，说一声。"],
       buttons: buttons,
       onAct: function (act) {
@@ -797,9 +912,10 @@ var JH = globalThis.JH || (globalThis.JH = {});
     });
     buttons.push({ id: "close", label: "离开", primary: false });
     showSheet({
-      kicker: shop.name,
-      title: "收购",
-      paragraphs: [offers.length ? "一件一件收。铜钱 " + state.copper + " 文。" : "你身上没有这里要收的材料。"],
+      kicker: shop.name + " · 收购",
+      title: state.name,
+      coin: state.copper,
+      paragraphs: [offers.length ? "一件一件收。" : "你身上没有这里要收的材料。"],
       buttons: buttons,
       onAct: function (act) {
         if (act === "close") { hideModal(); return; }
@@ -826,8 +942,9 @@ var JH = globalThis.JH || (globalThis.JH = {});
     });
     buttons.push({ id: "close", label: "离开", primary: false });
     showSheet({
-      kicker: shop.name,
-      title: "打造",
+      kicker: shop.name + " · 打造",
+      title: state.name,
+      coin: state.copper,
       paragraphs: [buttons.length > 1 ? "材料写在每件东西下面。" : "眼下没有可打的东西。"],
       buttons: buttons,
       onAct: function (act) {
@@ -879,9 +996,12 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var buttons = (view.actions || []).map(function (a, i) { return { id: a.id, label: a.label, primary: i === 0 }; });
     buttons.push({ id: "close", label: "告辞" });
     var room = id === "yaopu" ? "clinic" : id === "smith" ? "smith" : id === "inn" ? "inn" : "";
+    var npcMeta = JH.NPCS[id];
+    var coin = npcMeta && (npcMeta.role === "shop" || npcMeta.role === "inn") ? state.copper : null;
     showSheet({
       art: room && JH.roomArt ? JH.roomArt(room) : "",
       title: view.title,
+      coin: coin,
       paragraphs: [view.text],
       buttons: buttons,
       onAct: function (act) {
@@ -1465,13 +1585,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
         return;
       }
 
-      var prev = e.target.closest("[data-preview]");
-      if (prev) {
-        var id = Number(prev.dataset.preview);
-        previewStage = id === JH.stageOf(state.realm) ? null : id;
-        renderChar();
-        return;
-      }
+      if (e.target.closest("#btn-portrait")) { showStages(); return; }
       var slot = e.target.closest("[data-slot]");
       if (slot && state.equip[slot.dataset.slot]) {
         showItem(state.equip[slot.dataset.slot]);
