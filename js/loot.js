@@ -17,22 +17,26 @@ JH.AFFIXES = {
 };
 
 JH.UNIQUES = {
-  liefeng: { base: "blade-iron", name: "裂风刀", line: "打兽时这一击更深", effect: "beast" },
+  liefeng: { base: "blade-hou", name: "裂风刀", line: "打兽时这一击更深", effect: "beast" },
   huichun: { base: "robe", name: "回春袍", line: "挨打时收回一点气血", effect: "hurtHeal" },
   yinxue: { base: "staff-wolf", name: "饮血棒", line: "运功打中，收回一点气血", effect: "skillHeal" },
   zhenxin: { base: "heart", name: "镇心镜", line: "走火不那么容易发作", effect: "calm" },
-  qingyu: { base: "charm", name: "轻羽符", line: "身法更高", effect: "agi" }
+  qingyu: { base: "charm", name: "轻羽符", line: "身法更高", effect: "agi" },
+  ruanying: { base: "sword-soft2", name: "绕影软剑", line: "对人时这一击更深", effect: "human" },
+  hanlin: { base: "needle-box", name: "寒磷针", line: "见血更细，攻击更高", effect: "edge" },
+  luanxi: { base: "xiao-dong", name: "乱息洞箫", line: "音能再穿一截防", effect: "ripple" }
 };
 
 var BASES = {
-  sword: ["sword-qing", "sword-steel", "sword-soft"],
-  blade: ["blade-iron", "blade-fire"],
-  staff: ["staff-bamboo", "staff-wolf", "staff-wood"],
-  fist: ["gloves-palm", "gloves-poison"],
-  music: ["xiao-bi"],
-  needle: ["needle-box"],
-  rope: ["rope"],
-  armor: ["cloth", "leather", "silk", "robe", "heart"],
+  sword: ["sword-chen", "sword-steel", "sword-hunt", "sword-qing"],
+  blade: ["blade-hou", "blade-duan", "blade-fire", "blade-iron"],
+  staff: ["staff-wolf", "staff-bamboo", "staff-wood"],
+  fist: ["gloves-lock", "gloves-push", "gloves-palm", "gloves-poison"],
+  soft: ["sword-soft2", "sword-soft"],
+  music: ["xiao-dong", "xiao-bi"],
+  needle: ["needle-box", "needle-fine"],
+  rope: ["rope-cold", "rope"],
+  armor: ["leather", "silk-cold", "cloth", "silk", "robe", "heart"],
   acc: ["fang", "jade", "charm", "sachet"]
 };
 
@@ -41,7 +45,7 @@ var SECT_BIAS = {
   yunyou: ["staff", "fist"],
   jianyue: ["sword"],
   jinding: ["sword", "armor"],
-  youling: ["sword", "rope"],
+  youling: ["soft", "rope", "sword"],
   qingwei: ["fist", "sword"],
   duzhao: ["fist", "needle"],
   liehuo: ["blade"],
@@ -104,6 +108,7 @@ function bonusOf(row) {
   });
   var unique = row.gear.unique && JH.UNIQUES[row.gear.unique];
   if (unique && unique.effect === "agi") bonus.agi += 2;
+  if (unique && unique.effect === "edge") bonus.atk += 2;
   return bonus;
 }
 
@@ -153,15 +158,32 @@ function chooseBase(state, battle) {
   if (tags.indexOf("bandit") >= 0 || tags.indexOf("soldier") >= 0) keys.push("blade", "sword", "armor");
   else if (tags.indexOf("beast") >= 0) keys.push("armor", "acc", "staff");
   else if (tags.indexOf("cult") >= 0) keys.push("acc", "needle", "blade");
-  else keys.push("sword", "blade", "armor", "acc");
+  else if (tags.indexOf("disciple") >= 0) keys.push("sword", "fist", "staff", "soft");
+  else keys.push("sword", "blade", "armor", "acc", "fist");
   var bias = state && state.sect && SECT_BIAS[state.sect];
   if (bias) keys = keys.concat(bias);
+  var early = ((state && state.realm) || 0) === 0 && ((state && state.level) || 1) < 5;
   var pool = [];
   keys.forEach(function (key) {
-    (BASES[key] || []).forEach(function (id) { if (JH.ITEMS[id]) pool.push(id); });
+    (BASES[key] || []).forEach(function (id) {
+      if (!JH.ITEMS[id]) return;
+      if (!early && JH.STARTER_GEAR && JH.STARTER_GEAR[id] && JH.WEAPON_NEXT && JH.WEAPON_NEXT[id]) return;
+      pool.push(id);
+    });
   });
-  if (!pool.length) pool = ["blade-iron", "cloth"];
+  if (!pool.length) pool = early ? ["blade-iron", "cloth"] : ["blade-hou", "sword-chen", "leather"];
   return pick(pool);
+}
+
+function placeNamedGear(state) {
+  var place = JH.PLACES && JH.PLACES[state.place];
+  var tags = (place && place.tags) || [];
+  var table = JH.PLACE_NAMED_GEAR || {};
+  for (var i = 0; i < tags.length; i++) {
+    var id = table[tags[i]];
+    if (id && JH.ITEMS[id]) return id;
+  }
+  return null;
 }
 
 function rollAffix(level, used) {
@@ -195,6 +217,14 @@ JH.rollCombatGear = function (state, battle) {
     unique = pick(ids);
     base = JH.UNIQUES[unique].base;
     rarity = "ming";
+  } else {
+    var named = placeNamedGear(state);
+    if (named && Math.random() < (early ? 0.34 : 0.5)) {
+      base = named;
+      rarity = "fan";
+    } else if (JH.STARTER_GEAR && JH.STARTER_GEAR[base] && JH.WEAPON_NEXT && JH.WEAPON_NEXT[base] && (rarity !== "fan" || !early)) {
+      base = JH.WEAPON_NEXT[base];
+    }
   }
   var count = rarity === "fan" ? 0 : rarity === "ling" ? 1 : 2;
   if (unique) count = Math.max(1, count);
