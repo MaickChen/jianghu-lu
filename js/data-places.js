@@ -4,6 +4,11 @@ function enemy(id, tag) {
   var m = JH.MONSTERS[id];
   return { kind: "enemy", monster: id, name: m.name, tag: tag || (m.tags.indexOf("elite") >= 0 || m.tags.indexOf("boss") >= 0 ? "凶险" : "可挑战") };
 }
+function rotateEnemy(ids, state, salt) {
+  var n = ((state && state.day) | 0) + ((state && state.time) | 0) + (salt | 0);
+  var id = ids[((n % ids.length) + ids.length) % ids.length];
+  return enemy(id);
+}
 function explore() { return { kind: "explore", name: "四处看看", tag: "探索" }; }
 function npc(id, name, tag) { return { kind: "npc", id: id, name: name, tag: tag || "交谈" }; }
 function site(id, name) { return { kind: "site", id: id, name: name, tag: "看看" }; }
@@ -38,7 +43,9 @@ JH.PLACES = {
       { dir: "南", to: "town", label: "青石镇" },
       { dir: "北", to: "chanroad", label: "山路" }
     ],
-    nearby: []
+    nearby: function (s) {
+      return [rotateEnemy(["outer-monk", "porter"], s, 3), enemy("qiao")];
+    }
   },
   chanroad: {
     id: "chanroad",
@@ -49,8 +56,10 @@ JH.PLACES = {
       { dir: "南", to: "path", label: "山道" },
       { dir: "北", to: "chanwu", label: "禅武院" }
     ],
-    nearby: [enemy("wolf"), enemy("dog", "可挑战"), explore()],
-    encounters: ["wolf", "dog"],
+    nearby: function (s) {
+      return [rotateEnemy(["wolf", "dog"], s, 0), rotateEnemy(["outer-monk", "porter"], s, 1), explore()];
+    },
+    encounters: ["wolf", "dog", "outer-monk", "porter"],
     find: ["cao", "sand"]
   },
   chanwu: gatePlace("chanwu", [
@@ -110,8 +119,10 @@ JH.PLACES = {
       { dir: "北", to: "town", label: "青石镇" },
       { dir: "南", to: "jinding", label: "金顶庵" }
     ],
-    nearby: [explore()],
-    encounters: ["dog"],
+    nearby: function (s) {
+      return [rotateEnemy(["dog", "drunk", "porter"], s, 4), explore()];
+    },
+    encounters: ["dog", "drunk", "porter"],
     find: ["cao", "sand"]
   },
   jinding: gatePlace("jinding", [
@@ -138,7 +149,12 @@ JH.PLACES = {
       { dir: "东北", to: "qingwei", label: "清微" }
     ],
     nearby: function (s) {
-      var list = [npc("helianshuo", "赫连朔", "边关"), enemy("dog", "可挑战"), enemy("wolf")];
+      var list = [
+        npc("helianshuo", "赫连朔", "边关"),
+        rotateEnemy(["dog", "wolf"], s, 0),
+        rotateEnemy(["porter", "taxhand", "outer-palm", "drunk"], s, 1),
+        enemy("zhou")
+      ];
       var jade = s.tasks && s.tasks.jade;
       if (jade && jade.status === "active" && !(s.flags && s.flags["jade-from-bandit"])) {
         var quarry = enemy("bandit", "寻玉");
@@ -148,7 +164,7 @@ JH.PLACES = {
       list.push(explore());
       return list;
     },
-    encounters: ["dog", "wolf", "bandit"],
+    encounters: ["dog", "wolf", "bandit", "porter", "taxhand", "drunk", "outer-palm"],
     night: "hungry-wolf",
     find: ["cao", "pelt", "yao"]
   },
@@ -161,8 +177,15 @@ JH.PLACES = {
       { dir: "西", to: "road", label: "官道" },
       { dir: "北", to: "woods", label: "苍莽林" }
     ],
-    nearby: [enemy("hungry-wolf"), enemy("bandit"), explore()],
-    encounters: ["hungry-wolf", "bandit", "bandit-boss"],
+    nearby: function (s) {
+      return [
+        rotateEnemy(["hungry-wolf", "bandit"], s, 0),
+        rotateEnemy(["outer-soft", "outer-xiao"], s, 2),
+        enemy("chen"),
+        explore()
+      ];
+    },
+    encounters: ["hungry-wolf", "bandit", "outer-soft", "outer-xiao"],
     night: "bandit-boss",
     find: ["pelt", "cao", "sand"]
   },
@@ -170,15 +193,23 @@ JH.PLACES = {
     id: "slope",
     name: "官道北坡",
     desc: "坡上视野开阔。一块青石刻着「北上苍莽」，字已经被风雨磨淡。西面的林子比官道凶得多。东边的崖是剑岳，跟岭上的观不是同一座山。",
-    tags: ["wild", "road", "low"], danger: 0, rec: "入门",
+    tags: ["wild", "road", "slope", "low"], danger: 0, rec: "入门",
     exits: [
       { dir: "南", to: "road", label: "官道" },
       { dir: "西", to: "woods", label: "苍莽林" },
       { dir: "北", to: "ferry", label: "北渡" },
       { dir: "东", to: "jianyue", label: "剑岳" }
     ],
-    nearby: [npc("jingci", "静慈", "师太"), enemy("bandit"), npc("merchant", "赶路商人", "路人"), explore()],
-    encounters: ["bandit", "dog"],
+    nearby: function (s) {
+      return [
+        npc("jingci", "静慈", "师太"),
+        rotateEnemy(["bandit", "outer-sword", "taxhand"], s, 1),
+        npc("merchant", "赶路商人", "路人"),
+        enemy("he"),
+        explore()
+      ];
+    },
+    encounters: ["bandit", "dog", "outer-sword", "taxhand", "drunk"],
     night: "bandit-boss",
     find: ["sand", "yao"]
   },
@@ -457,5 +488,38 @@ JH.FLAVOR = [
   "你在附近走了一圈，只有风穿过草叶。",
   "地上有一串脚印，走到一半就没了。",
   "你停下来听了听，远处什么都没有。",
-  "一块石头底下空空的，像是刚被人翻过。"
+  "一块石头底下空空的，像是刚被人翻过。",
+  "刚才那个人已经不在原处。再找，要等踪迹热起来。"
 ];
+
+JH.PLACE_AMBIENT = {
+  town: [
+    "青石镇今天的话不在狼身上。茶棚在说柜上的货、井台和谁欠了谁。",
+    "铁匠的柜子按时候换。掌套、箫、索不一定天天在，剑和刀总有一件。",
+    "药铺的灯还亮着。带余伤的人，掌柜认得出。"
+  ],
+  path: [
+    "镇北山道上不只有风。行脚的僧人和砍柴的人，都会在碑前停一下。",
+    "境界碑立在道旁。数字不够的时候，它只是一块石头。"
+  ],
+  chanroad: [
+    "山路上有狼，也有下山化缘的人。狼的踪迹冷得快，人走了也不会马上回来。",
+    "松风比镇上硬。脚夫有时把扁担横在弯里。"
+  ],
+  road: [
+    "官道上不只有狼和山贼。脚夫、税吏跟班、外门弟子，都在槐荫下过。",
+    "断刀周若还在，刀是横着的。打退或让开，今天都不会再拦第二次。",
+    "槐根边有新的脚印，和兽爪叠在一起，不是同一种活物。"
+  ],
+  forest: [
+    "黑风林边除了饿狼，还有背药囊的人和持软剑的夜行客。",
+    "听风石在林缘。风打在石上的时候，林子里的人说话都轻。"
+  ],
+  slope: [
+    "北坡上有试剑的外门，也有自己练剑的阿禾。不是每一张脸都叫山贼。",
+    "坡上的风把剑穗吹得直响。认兵石还在，人会换。"
+  ],
+  southroad: [
+    "镇南这条土路短。醉汉和脚夫有时走到白墙下面就折回去。"
+  ]
+};

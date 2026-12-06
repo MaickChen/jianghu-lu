@@ -117,7 +117,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
         : n.kind === "trace" ? "data-trace=\"" + n.id + "\""
         : n.kind === "realm" ? "data-realm=\"" + n.id + "\""
         : "data-npc=\"" + n.id + "\"";
-      return "<button class=\"row\" type=\"button\" " + attrs + "><span class=\"name\">" + esc(n.name) + "</span><span class=\"" + tagClass + "\">" + esc(tag) + "</span></button>";
+      var rowClass = n.cooled ? "row cool" : "row";
+      return "<button class=\"" + rowClass + "\" type=\"button\" " + attrs + "><span class=\"name\">" + esc(n.name) + "</span><span class=\"" + tagClass + "\">" + esc(tag) + "</span></button>";
     }).join("");
     var threads = JH.threadEntries ? JH.threadEntries(state) : [];
     var threadHtml = threads.map(function (th) {
@@ -277,6 +278,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
       "<div class=\"identity-copy\"><h2 class=\"id-name\"><span class=\"id-who\">" + esc(state.name) + "</span><span class=\"id-coin\">" + state.copper + "文</span></h2>" +
       "<p class=\"id-sub\">" + esc(sectName) + " · " + esc(realm.name) + " · " + state.level + " 级</p>" +
       "<div class=\"xp compact\"><div class=\"bar-meta\"><span>经验</span><span>" + state.exp + "/" + need + "</span></div><div class=\"bar-track\"><div class=\"bar-fill xp\" style=\"width:" + pct + "%\"></div></div></div></div></div>" +
+      (JH.gateLine && JH.gateLine(state) ? "<p class=\"hint\" id=\"gate-line\">" + esc(JH.gateLine(state)) + "</p>" : "") +
       radarSvg() +
       "<div class=\"stat-chips\"><span class=\"stat-chip\">攻击 <b>" + JH.attackPower(state) + "</b></span><span class=\"stat-chip\">防御 <b>" + JH.defensePower(state) + "</b></span><span class=\"stat-chip\">潜能 <b>" + state.potential + "</b></span></div>" +
       "<div class=\"prof-block\"><div class=\"prof-kicker\">熟练</div>" + profSvg() + "</div>" +
@@ -331,6 +333,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
       path = "<p class=\"hint\">" + (state.gender === "female" ? "女弟子例行功课，出剑须存一念慈悲。" : "你以俗家身份住庵，破戒时声望跌得更重。") + (state.status.precept ? " 此刻戒律已破。" : "") + "</p>";
     }
     var advDisabled = info.ok ? "" : " disabled";
+    var gate = JH.gateLine ? JH.gateLine(state) : "";
     var advHint = info.ok ? "可以进到" + info.next + "。" : (info.missing || []).join(" · ");
     $("screen-sect").innerHTML =
       "<div class=\"who\" style=\"text-align:left\"><h2>" + esc(sect.name) + "</h2><p>师父 " + esc(sect.master) + " · " + esc(sect.riskNote) + "</p></div>" +
@@ -340,7 +343,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
       path +
       "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-advance\"" + advDisabled + ">进阶" + (info.next ? " · " + esc(info.next) : "") + "</button></div>" +
       (info.shortcut ? "<div class=\"btn-row\"><button class=\"btn btn-cinnabar\" type=\"button\" id=\"btn-shortcut\">以邪物跳阶</button></div><p class=\"hint\">用邪血晶可少两级门槛，但会种下心魔。</p>" : "") +
-      "<p class=\"hint\">" + esc(advHint) + "</p>" +
+      "<p class=\"hint\" id=\"gate-line\">" + esc(gate || advHint) + "</p>" +
+      (gate && !info.ok ? "<p class=\"hint\">" + esc(advHint) + "</p>" : "") +
       (pages >= 3 ? "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-pages\">拼合残页（" + pages + "）</button></div>" : (pages ? "<p class=\"hint\">九玄残页 " + pages + "/3</p>" : "")) +
       "<div class=\"section-label\">本 门 武 功</div>" + skills +
       (learnable ? "<div class=\"section-label\">可 以 请 教</div>" + learnable : "");
@@ -675,6 +679,10 @@ var JH = globalThis.JH || (globalThis.JH = {});
     previewStage = null;
     var monster = JH.MONSTERS[monsterId];
     if (!monster) return;
+    if (!opts.force && JH.foeStatus && JH.foeStatus(state, monsterId)) {
+      toast(JH.foeAwayText(state, monsterId));
+      return;
+    }
     var plan = opts.noEvent ? { event: null, phase: null } : JH.planCombatEvent(state, monster);
     if (plan.event && plan.phase === "before") {
       openEvent(plan.event, {
@@ -881,15 +889,19 @@ var JH = globalThis.JH || (globalThis.JH = {});
 
   function showShop(shopId) {
     var shop = JH.SHOPS[shopId];
-    var buttons = shop.goods.map(function (g) {
+    var goods = JH.shopGoods ? JH.shopGoods(state, shopId) : shop.goods;
+    var buttons = goods.map(function (g) {
       return itemButton("buy:" + g.id, g.id, " · " + g.price + "文");
     });
     buttons.push({ id: "close", label: "离开", primary: false });
+    var lead = shopId === "smith"
+      ? "今日柜上是这些。剑、刀、甲总有一件。过一个时辰，货会换几样。材料够，每类都能打到行中。"
+      : "要什么，说一声。";
     showSheet({
       kicker: shop.name,
       title: state.name,
       coin: state.copper,
-      paragraphs: ["要什么，说一声。"],
+      paragraphs: [lead],
       buttons: buttons,
       onAct: function (act) {
         if (act === "close") { hideModal(); return; }
@@ -967,18 +979,58 @@ var JH = globalThis.JH || (globalThis.JH = {});
     return (npc && npc.task) || "lessons";
   }
 
+  function openNamed(id) {
+    var m = JH.MONSTERS[id];
+    if (!m) return;
+    showSheet({
+      kicker: "过客",
+      title: m.name,
+      paragraphs: [m.intro || "他看着你。"],
+      buttons: [
+        { id: "fight", label: "动手", primary: true },
+        { id: "spare", label: "放过" },
+        { id: "close", label: "先不惹" }
+      ],
+      onAct: function (act) {
+        if (act === "close") { hideModal(); return; }
+        if (act === "spare") {
+          var spared = JH.spareFoe(state, id);
+          hideModal();
+          toast(spared.text);
+          commit("presence");
+          renderAll();
+          return;
+        }
+        if (act === "fight") {
+          hideModal();
+          startFight(id, { force: true });
+        }
+      }
+    });
+  }
+
   function openRealm(id) {
     var visit = JH.realmVisitById ? JH.realmVisitById(id) : null;
     if (!visit) return;
-    var done = state.flags && state.flags["realm-visit:" + id];
-    var buttons = done
+    var proving = ((state.realm | 0) + 1) === visit.realm;
+    var done = JH.visitDone ? JH.visitDone(state, id) : !!(state.flags && state.flags["realm-visit:" + id]);
+    var num = proving && JH.realmNumbers ? JH.realmNumbers(state) : null;
+    var blocked = num && !num.ok && !num.shortcut;
+    var lead = done
+      ? (proving ? "印证已经做了。回门派就能进这一境。" : (visit.again || "你已经在这里站过。"))
+      : (proving ? (visit.proveLead || visit.lead) : visit.lead);
+    if (proving && !done && num && num.shortcut && !num.ok) {
+      lead = "数字还差一点。邪血晶跳得过这一截，跳不过印证本身。";
+    }
+    if (blocked) lead += "还差：" + num.missing.join("，") + "。";
+    var buttons = done || blocked
       ? [{ id: "close", label: "告辞", primary: true }]
       : (visit.choices || []).map(function (c, i) { return { id: c.id, label: c.label, primary: i === 0 }; });
-    if (!done) buttons.push({ id: "close", label: "先不看" });
+    if (!done && !blocked) buttons.push({ id: "close", label: "先不看" });
     showSheet({
-      kicker: visit.tag,
+      kicker: proving && !done ? "印证" : visit.tag,
       title: visit.name,
-      paragraphs: [done ? (visit.again || "你已经在这里站过。") : visit.lead],
+      paragraphs: [lead],
       buttons: buttons,
       onAct: function (act) {
         if (act === "close") { hideModal(); return; }
@@ -1504,7 +1556,20 @@ var JH = globalThis.JH || (globalThis.JH = {});
         return;
       }
       var fight = e.target.closest("[data-fight]");
-      if (fight) { startFight(fight.dataset.fight, { quest: fight.dataset.quest || "" }); return; }
+      if (fight) {
+        var fid = fight.dataset.fight;
+        if (JH.foeStatus && JH.foeStatus(state, fid)) {
+          toast(JH.foeAwayText(state, fid));
+          return;
+        }
+        var named = JH.MONSTERS[fid];
+        if (named && named.tags && named.tags.indexOf("named") >= 0 && !fight.dataset.quest) {
+          openNamed(fid);
+          return;
+        }
+        startFight(fid, { quest: fight.dataset.quest || "" });
+        return;
+      }
       var realmBtn = e.target.closest("[data-realm]");
       if (realmBtn) { openRealm(realmBtn.dataset.realm); return; }
       var siteBtn = e.target.closest("[data-site]");
@@ -1674,6 +1739,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
         if (fled.ok) {
           stopAuto();
           state.pendingTrial = null;
+          if (JH.markFoeFought) JH.markFoeFought(state, battle.monsterId, false);
           battle.over = "flee";
           renderBattleActions();
           commit("combat-resolve", { monsterId: battle.monsterId, result: "flee", exp: 0, drops: [] });

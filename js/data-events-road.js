@@ -703,4 +703,102 @@ JH.EVENTS = JH.EVENTS || [];
       ]}
     ]
   });
+
+  L({
+    id: "l-town-scale", once: true, when: ["town"], placeTags: ["town"], timeNot: 3, timeStrict: true, weight: 5, cooldown: 1,
+    title: "药铺的秤歪了",
+    text: ["药铺柜台的秤杆歪向一边，学徒压着不让它砸到药斗。", "掌柜腾不出手。街上的人都绕开，像没看见。", "你要是搭一手，这件事会留在柜上。"],
+    choices: [
+      { id: "hold", label: "帮他把秤扶正", outcomes: [
+        O(100, ["你按住秤杆，学徒把砝码归位。药尘沾了你一手。", "掌柜看了你一眼，没说谢，只把你的脸记下了。"], { rep: 1, flag: { k: "town-clerk", v: 1 } })
+      ]},
+      { id: "pass", label: "当没看见", outcomes: [
+        O(100, ["你从柜台外走过去。秤后来还是被扶正了，不是你扶的。"], { mood: -1, pass: "scale" })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-town-scale-back", once: true, needFlag: "town-clerk", when: ["town", "shop"], placeTags: ["town"], weight: 6, cooldown: 1,
+    title: "掌柜另眼",
+    text: ["药铺掌柜看见你，把一包疗伤散推到柜台边上。", "他不谈上次的秤，只说这包是柜上多出来的。", "拿，或推回去。"],
+    choices: [
+      { id: "take", label: "收下", outcomes: [
+        O(100, ["疗伤散进了行囊。掌柜已经转去招呼下一位。", "镇上的事，有时就停在这一包药上。"], { items: [{ id: "liao", n: 1 }], rep: 1 })
+      ]},
+      { id: "back", label: "推回去", outcomes: [
+        O(100, ["你把药推回去。掌柜点头，没有勉强。脸他还记得。"], { mood: 2 })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-town-iou", once: true, when: ["town"], placeTags: ["town"], timeNot: 3, timeStrict: true, weight: 5, cooldown: 1,
+    title: "街口的欠条",
+    text: ["街口一个人把一张折好的欠条塞到你手里，说自己不便进客栈。", "条上是客栈的账，名字不是你的。", "送去柜上，或当场还给他。"],
+    choices: [
+      { id: "carry", label: "送到客栈柜上", outcomes: [
+        O(100, ["伙计展开看了一眼，把欠条压在账本下。", "他没问你为什么带这个。柜上从此有你经手的一笔。"], { rep: 1, flag: { k: "town-iou", v: 1 } })
+      ]},
+      { id: "return", label: "还给他", outcomes: [
+        O(100, ["你把欠条还回去。那人骂了一句，自己进了巷子。", "客栈的账，仍是他们的。"], { mood: -1 })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-town-iou-back", once: true, needFlag: "town-iou", when: ["town"], placeTags: ["town"], weight: 6, cooldown: 1,
+    title: "柜上记得你",
+    text: ["客栈伙计看见你，把声音放低：「那张欠条对上了。人已经来认过。」", "他不问你站谁。只是柜上的茶，今天给你倒得满一点。", "喝，或说你只是路过。"],
+    choices: [
+      { id: "sit", label: "喝这一碗", outcomes: [
+        O(100, ["茶是热的。伙计没有再提那张纸。", "你经手的事，在镇上停在这里。"], { mp: 8, mood: 4 })
+      ]},
+      { id: "pass", label: "说你只是路过", outcomes: [
+        O(100, ["你摇头。伙计把碗收回去，没有不高兴。", "欠条的事了了。你仍是过路的。"], { rep: 1 })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-town-seat", when: ["town"], placeTags: ["town"], timeNot: 3, timeStrict: true, weight: 3, cooldown: 5,
+    title: "茶棚留了一座",
+    text: ["茶棚靠窗的位子空着，碗却是热的。", "掌柜说有人付过茶钱，人没回来。", "你坐不坐，都不欠谁。"],
+    choices: [
+      { id: "sit", label: "坐下喝完", outcomes: [
+        O(100, ["茶已经温了。你喝完，把碗扣上。", "没有人来认这座位。"], { mp: 6, mood: 3 })
+      ]},
+      { id: "leave", label: "不坐", outcomes: [
+        O(100, ["你把位子留着。后面进来的人也不坐。碗慢慢凉了。"], { mood: 1 })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-town-hand", once: true, when: ["town", "shop"], placeTags: ["town"], timeNot: 3, timeStrict: true, weight: 5, cooldown: 1,
+    title: "学徒砸了手",
+    text: ["铁匠铺里一声闷响。学徒的手背肿起来，锤掉在地上。", "铁匠腾不出手。水缸在门边。", "递水，或当没听见。"],
+    choices: [
+      { id: "water", label: "舀一瓢水过去", outcomes: [
+        O(100, ["你把水递到学徒手里。他咬着牙冲了一冲，血淡了。", "铁匠看了你一眼：「手是他自己的。水，我记下了。」"], { rep: 1, flag: { k: "town-smith-hand", v: 1 } })
+      ]},
+      { id: "pass", label: "当没听见", outcomes: [
+        O(100, ["你从铺门口走过去。锤后来又响了，慢了一些。"], { mood: -1 })
+      ]}
+    ]
+  });
+
+  L({
+    id: "l-town-hand-back", once: true, needFlag: "town-smith-hand", when: ["town", "shop"], placeTags: ["town"], weight: 6, cooldown: 1,
+    title: "砧边多了一句话",
+    text: ["学徒的手还缠着布，锤却已经拿起来了。", "铁匠用下巴点了点角落的铁砂：「那天的水，换成这个。不要你的钱。」", "拿，或说不用。"],
+    choices: [
+      { id: "take", label: "收下铁砂", outcomes: [
+        O(100, ["铁砂进了行囊。铁匠已经转回去打他的活。", "这不是一把新兵器。是铺子记得你。"], { items: [{ id: "sand", n: 2 }], rep: 1 })
+      ]},
+      { id: "no", label: "说不用", outcomes: [
+        O(100, ["你摇头。铁匠也不再让。锤声照旧。"], { mood: 2 })
+      ]}
+    ]
+  });
 })();
