@@ -257,6 +257,85 @@ JH.REALM_PASSAGE = [
   "你把这些年忍过的、让过的、不该出的那一掌，合成一件事。这件事没有名字，可你做得成。"
 ];
 
+JH.REALM_VISITS = [
+  null,
+  {
+    id: "xiaocheng",
+    realm: 1,
+    place: "path",
+    name: "境界碑",
+    tag: "小成",
+    seen: "道旁新立着一块境界碑。",
+    pointer: "镇北山道新立了一块境界碑。可以再站一遍，也可以看一眼就走。不看也不耽误赶路。",
+    again: "碑还在。这一境你已经站过。",
+    lead: "碑上没有名字。靠近地面的那一句，是你站桩时想通的：拳从站稳的那只脚出去。",
+    choices: [
+      { id: "stand", label: "再站一遍", text: "你把那一句又站进腿里。气沉到脚底，肩松了一寸。", effects: { potential: 8, prof: { fist: 2 } }, insight: "小成这一境，拳从站稳的脚出去。" },
+      { id: "look", label: "看一眼就走", text: "你记下了碑的位置。这句话还在，你没有再站。", effects: { potential: 3 } }
+    ]
+  },
+  {
+    id: "ronghui",
+    realm: 2,
+    place: "forest",
+    name: "听风石",
+    tag: "融会",
+    seen: "林边有一块听风石，风打在石面上。",
+    pointer: "黑风林边多了一块听风石。外家的筋骨和内里的气，可以在那里试着接上。不试也可以只听风。",
+    again: "石头还在接风。这一境你已经试过。",
+    lead: "黑风林边的石头被风打出一层湿痕。外家的筋骨和内里的一口气，以前各走各的，在这里能试着接上。接不上，气会逆一点。",
+    choices: [
+      { id: "join", label: "让筋骨接上气", check: { stat: "will", dc: 12 }, text: "风从石面走进肩里。筋骨和气接到一处，你出拳时不用再分两次。", failText: "你接早了。气在肩里逆了一下，你不得不停手。这就是融会没接上的样子。", effects: { potential: 10, prof: { nei: 3 } }, fail: { potential: 3, deviation: 2, hp: -10 }, insight: "外家和内里接到一处，才叫融会。" },
+      { id: "listen", label: "只听风", text: "你坐在石侧，只听风怎么打。没有硬接，也听见了它们原来是两路。", effects: { potential: 4 }, insight: "还没接上。可你听清了它们是两路。" }
+    ]
+  },
+  {
+    id: "dengtang",
+    realm: 3,
+    place: "slope",
+    name: "认兵石",
+    tag: "登堂",
+    seen: "坡上的石头刻着几种兵器的空形。",
+    pointer: "官道北坡有一块认兵石。登堂以后，拿对的兵器才不费整口气。可以只认自己的，也可以每种都摸。",
+    again: "空形还在石上。你这一境已经认过。",
+    lead: "官道北坡的石上刻着刀、剑、拳的空形。登堂以后，拿错的那一下费的不是招，是整口气。",
+    choices: [
+      { id: "own", label: "只认自己的兵器", text: "你只在自己惯用的那一形上停住。别的空形看过，没有去填。", effects: { potential: 8, prof: { weapon: 3 } }, insight: "登堂认的是自己的兵器，不是所有兵器。" },
+      { id: "all", label: "每种都摸一下", text: "你把三种空形都走了一遍。手熟了一点，气也散掉一截。", effects: { potential: 6, prof: { weapon: 2, fist: 2 }, hp: -8 }, insight: "什么都摸，气就散。登堂不是这样省的。" }
+    ]
+  },
+  {
+    id: "pojing",
+    realm: 4,
+    place: "ravine",
+    name: "意气缝",
+    tag: "破境",
+    seen: "壑边裂着一条细缝，里面有风。",
+    pointer: "边关废壑边裂开一条意气缝。可以把意送进去，也可以只站在缝外。送偏了，走火会比入门时重。",
+    again: "缝还在。这一境的风你已经试过。",
+    lead: "废壑边上裂开一条细缝。意走到的地方，气才肯去。缝里的风比外面冷，送偏了会整股逆回来。",
+    choices: [
+      { id: "send", label: "把意送进缝里", check: { stat: "will", dc: 16 }, text: "意先到，气跟着走进缝里。你退出来的时候，不必再把气推着跑。", failText: "意没有走到，气自己挤了进去，又整股逆回来。这一下比入门时的走火重。", effects: { potential: 14, prof: { nei: 4 } }, fail: { potential: 2, deviation: 4, hp: -18 }, insight: "破境是意先到，气才肯去。" },
+      { id: "watch", label: "站在缝外看", text: "你站在缝外。风从里面出来，打在脸上，你没有把意送进去。", effects: { potential: 5 }, insight: "缝外也能看见。这一境你还没走进去。" }
+    ]
+  },
+  {
+    id: "zongshi",
+    realm: 5,
+    place: "sanctum",
+    name: "无名处",
+    tag: "宗师",
+    seen: "石室更深的暗处没有字。守陵人仍在，不必打。",
+    pointer: "九玄石室深处有一处没有字的地方。可以把这些年忍过的事做完，也可以不做。守陵人不会因此动手。",
+    again: "暗处还在。这件事你已经做过，或已经放下。",
+    lead: "石壁的字到这里就没了。暗处没有名字。你这些年忍过的、让过的、不该出的那一掌，可以在这里合成一件事，也可以就这样放下。守陵人在更暗的地方，没有出手。",
+    choices: [
+      { id: "do", label: "把那件事做完", text: "你没有出那一掌。事情还是做完了。做完以后，没有人来贺，你自己知道。", effects: { potential: 16, prof: { nei: 4 } }, insight: "宗师这一件事没有名字，可你做得成。" },
+      { id: "leave", label: "不做也行", text: "你从暗处退出来。事情还散着。路没有因此断。", effects: { potential: 4 }, insight: "不做也行。这件事不逼你。" }
+    ]
+  }
+];
+
 JH.SECT_WAY = {
   chanwu: {
     way: "苦要自己受完。桩稳了，拳才有地方落。",
@@ -368,6 +447,15 @@ JH.JOIN = {
   jinding: { will: 15, weapon: 18, rep: 6, switchAdd: 6, blurb: "心性要定，剑也要练过，声望不能差。" },
   duzhao: { int: 11, nei: 8, trial: "trial-bug", trialName: "沼边毒虫", switchAdd: 4, blurb: "数字不苛，可要敢把试炼的毒接下来。" },
   liehuo: { str: 12, will: 9, trial: "trial-guard", trialName: "外坛弟子", switchAdd: 4, blurb: "力道够用就行，门却要用打来开。" }
+};
+
+JH.BEAST_LOGS = {
+  atk: ["你侧身让过{foe}的扑击，掌缘切在它颈侧。", "你沉肩撞上{foe}的前胸，它的爪子在空里抓了一下。"],
+  skill: ["你把劲送进{foe}的扑势里，它四爪一软。", "这一记正打在{foe}张嘴的时候，牙关撞在一起。"],
+  skillHigh: ["劲从脚底起来，{foe}整条身子被你送出去。"],
+  miss: ["{foe}矮身滑过，只被掌风掀起一层毛。"],
+  dodge: ["你让过{foe}的爪，衣襟只擦破一线。"],
+  hurt: ["{foe}的爪子挂过你的肩，血热了一下。", "{foe}一头撞在你胸口，你闷哼着退了半步。"]
 };
 
 JH.WANDER_LOGS = {

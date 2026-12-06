@@ -177,6 +177,12 @@ function gainExp(state, n) {
     state.hp += JH.maxHp(state) - beforeHp;
     state.mp += JH.maxMp(state) - beforeMp;
     lines.push("你的气血与内力一起长了一截，到了第 " + state.level + " 级。");
+    var realmVisit = (JH.REALM_VISITS || [])[state.realm];
+    if (realmVisit && !(state.flags && state.flags["realm-visit:" + realmVisit.id]) && !(state.flags && state.flags["realm-level-said:" + state.realm])) {
+      if (!state.flags) state.flags = {};
+      state.flags["realm-level-said:" + state.realm] = 1;
+      lines.push(realmVisit.pointer);
+    }
   }
   JH.clampVitals(state);
   return lines;
@@ -367,6 +373,8 @@ JH.advance = function (state, shortcut) {
   }
   state.realm += 1;
   var passage = (JH.REALM_PASSAGE && JH.REALM_PASSAGE[state.realm]) || "";
+  var visitNow = (JH.REALM_VISITS || [])[state.realm];
+  if (visitNow && visitNow.pointer) passage += visitNow.pointer;
   var sits = "今日还能坐 " + JH.drillsLeft(state) + "/" + JH.drillCap(state) + " 回。";
   if (state.realm === 1 && JH.itemQty(state, "token") < 1) JH.addItem(state, "token", 1);
   if (state.realm === 1) JH.addItem(state, "page", 1);
@@ -383,6 +391,7 @@ function tickTaskKill(state, monsterId) {
     var t = JH.TASKS[id];
     var st = state.tasks[id];
     if (!st || st.status !== "active" || t.kind !== "kill") return;
+    if (id === "jade") return;
     if (t.ids.indexOf(monsterId) >= 0 && st.progress < t.need) st.progress += 1;
   });
 }
@@ -397,6 +406,7 @@ JH.taskReady = function (state, id) {
   var t = JH.TASKS[id];
   var cur = state.tasks && state.tasks[id];
   if (!t || !cur || cur.status !== "active") return false;
+  if (id === "jade") return !!(state.flags && state.flags["jade-from-bandit"] && JH.itemQty(state, "jade") >= 1);
   if (t.kind === "flag") return !!(state.flags && state.flags[t.flag]) || cur.progress >= t.need;
   if (t.kind === "item") return JH.itemQty(state, t.item) >= t.need;
   return cur.progress >= t.need;
@@ -405,6 +415,10 @@ JH.taskReady = function (state, id) {
 JH.taskLabel = function (state, id) {
   var t = JH.TASKS[id];
   var cur = state.tasks[id];
+  if (id === "jade" && cur.status === "active") {
+    var holding = !!(state.flags && state.flags["jade-from-bandit"] && JH.itemQty(state, "jade") >= 1);
+    return "寻玉 " + (holding ? "1/1" : "0/1");
+  }
   var n = cur.progress || 0;
   if (t.kind === "flag" && state.flags && state.flags[t.flag]) n = t.need;
   if (t.kind === "item") n = Math.min(t.need, JH.itemQty(state, t.item));
@@ -432,7 +446,12 @@ JH.turnIn = function (state, id) {
   var t = JH.TASKS[id];
   var cur = state.tasks[id];
   if (!t || !cur || cur.status !== "active") return { ok: false, text: "你还没接下这件事。" };
-  if (t.kind === "item") {
+  if (id === "jade") {
+    if (!state.flags || !state.flags["jade-from-bandit"] || JH.itemQty(state, "jade") < 1) {
+      return { ok: false, text: "养气玉不在你身上。没有玉，江小闲收不了这个情。" };
+    }
+    JH.removeItem(state, "jade", 1);
+  } else if (t.kind === "item") {
     if (JH.itemQty(state, t.item) < t.need) return { ok: false, text: "还缺" + JH.ITEMS[t.item].name + "。" };
     JH.removeItem(state, t.item, t.need);
   } else if (t.kind === "flag") {
@@ -449,7 +468,10 @@ JH.turnIn = function (state, id) {
   if (!state.flags) state.flags = {};
   state.flags.justTurned = 1;
   if (JH.syncThreads) JH.syncThreads(state);
-  return { ok: true, text: "「" + t.name + "」有了着落。" + (lines[0] || "") };
+  var doneText = "「" + t.name + "」有了着落。" + (lines[0] || "");
+  if (id === "jade") doneText = "你把养气玉放回江小闲手里。他握了一会儿，才把谢意和一点铜钱递过来。" + (lines[0] || "");
+  if (r.potential) doneText += "潜能 +" + r.potential + "。";
+  return { ok: true, text: doneText };
 };
 
 function placeOf(id) { return JH.PLACES[id]; }
@@ -463,13 +485,55 @@ JH.placeName = function (state, id) {
 JH.placeDesc = function (state, id) {
   var p = placeOf(id || state.place);
   if (!p) return "";
-  return typeof p.desc === "function" ? p.desc(state) : p.desc;
+  var text = typeof p.desc === "function" ? p.desc(state) : p.desc;
+  var here = id || state.place;
+  (JH.REALM_VISITS || []).forEach(function (v) {
+    if (!v || v.place !== here || (state.realm | 0) < v.realm) return;
+    if (state.flags && state.flags["realm-visit:" + v.id]) return;
+    if (v.seen) text += v.seen;
+  });
+  return text;
+};
+
+JH.realmVisitById = function (id) {
+  var found = null;
+  (JH.REALM_VISITS || []).forEach(function (v) { if (v && v.id === id) found = v; });
+  return found;
+};
+
+JH.realmAct = function (state, id, choiceId) {
+  var visit = JH.realmVisitById(id);
+  if (!visit) return { ok: false, text: "这里没什么要做的。" };
+  if ((state.realm | 0) < visit.realm) return { ok: false, text: "这一境你还没到。" };
+  if (!state.flags) state.flags = {};
+  if (state.flags["realm-visit:" + id]) return { ok: false, text: visit.again || "你已经在这里站过。" };
+  var choice = (visit.choices || []).filter(function (c) { return c.id === choiceId; })[0];
+  if (!choice) return { ok: false, text: "你没有选。" };
+  state.flags["realm-visit:" + id] = 1;
+  var okRoll = true;
+  if (choice.check) {
+    var stat = state.attrs[choice.check.stat] || 0;
+    okRoll = stat + rand(6) >= choice.check.dc;
+  }
+  var effects = okRoll ? (choice.effects || {}) : (choice.fail || {});
+  var lines = JH.applyEffects(state, effects);
+  var spoken = okRoll ? choice.text : (choice.failText || choice.text);
+  if (choice.insight && okRoll) state.insight = JH.composeInsight(state, { label: choice.label, insight: choice.insight }, !!effects.deviation);
+  else if (!okRoll) state.insight = JH.composeInsight(state, null, true);
+  if (JH.pushNote) JH.pushNote(state, spoken, visit.place, "realm:" + id);
+  return { ok: true, text: spoken + (lines.length ? lines.join("") : "") };
 };
 
 JH.nearbyOf = function (state) {
   var p = placeOf(state.place);
   if (!p) return [];
   var list = typeof p.nearby === "function" ? p.nearby(state) : (p.nearby || []).slice();
+  if (state.flags && state.flags["jade-kept"]) list = list.filter(function (n) { return n.id !== "jiangxian"; });
+  (JH.REALM_VISITS || []).forEach(function (v) {
+    if (!v || v.place !== state.place || (state.realm | 0) < v.realm) return;
+    var done = !!(state.flags && state.flags["realm-visit:" + v.id]);
+    list.push({ kind: "realm", id: v.id, name: v.name, tag: done ? "已看" : v.tag });
+  });
   if (state.time === 3 && p.night && !list.some(function (x) { return x.monster === p.night; })) {
     var m = JH.MONSTERS[p.night];
     list.push({ kind: "enemy", monster: p.night, name: m.name, tag: "夜行" });
@@ -479,14 +543,19 @@ JH.nearbyOf = function (state) {
 
 JH.travel = function (state, to) {
   if (state.dead) return { ok: false, text: "这一世已经结束了。" };
-  if (to === "backhill" && !state.sect) return { ok: false, text: "你还没有自己的后山。" };
+  if (to === "backhill" && state.sect !== (state.visiting || state.sect)) {
+    return { ok: false, text: "守门人拦住你：「后山不对外开放。不够格，或还没拜师，就请回山道。」" };
+  }
+  if (to === "backhill" && !state.sect) return { ok: false, text: "守门人拦住你：「这不是你的后山。」" };
   if (to === "gate" && !state.visiting && state.sect) state.visiting = state.sect;
   var p = placeOf(to);
   if (!p) return { ok: false, text: "那边没有路。" };
   state.place = to;
+  var dawn = "";
+  var prevTime = state.time;
   if (Math.random() < 0.55) {
     state.time = (state.time + 1) % 4;
-    if (state.time === 0) state.insight = "";
+    if (state.time === 0 && prevTime !== 0) dawn = "一路走到天亮。";
     if (state.status.poison > 0) {
       state.hp = Math.max(1, state.hp - 5);
       state.status.poison -= 1;
@@ -500,7 +569,7 @@ JH.travel = function (state, to) {
     state.flags["warned:" + to] = 1;
     warn = "此处凶险，以你现在的境界硬闯会很疼。推荐" + (p.rec || "更高境界") + "。";
   }
-  return { ok: true, name: name, warn: warn };
+  return { ok: true, name: name, warn: warn, dawn: dawn };
 };
 
 JH.explore = function (state) {
@@ -581,7 +650,7 @@ JH.drillsLeft = function (state) {
 
 JH.canDrill = function (state) {
   if (((state && state.drills) | 0) >= JH.drillCap(state)) {
-    return { ok: false, text: "今日的气已经用完。住店睡一觉，或在路上打赢一场，才能再坐。" };
+    return { ok: false, text: "今日能坐的次数用完了，不是内力干了。住店、喝热汤，或在路上打赢一场，才能再坐。" };
   }
   var cost = 12;
   if (((state && state.mp) | 0) < cost) {
@@ -631,7 +700,7 @@ JH.rest = function (state) {
   state.status.cold = 0;
   state.status.mood = JH.clamp(state.status.mood + 8, 0, 100);
   JH.clampVitals(state);
-  return { ok: true, text: "你在客栈睡到清晨。人缓过来一些，今日的气也回来了。" };
+  return { ok: true, text: "你在客栈睡到清晨。气血补到大约七成，内力回来一点，今日的气也回来了。" };
 };
 
 JH.meal = function (state) {
@@ -667,7 +736,7 @@ JH.rumorBrief = function (state) {
   if (border && border.status === "active") return "茶棚都在说废壑：旧甲还在壑底。";
   if (state.sect && state.tasks && state.tasks.lessons && state.tasks.lessons.status === "done") return "功课做完了。师父要你去荒原东北的废壑看一眼旧甲。";
   if (state.sect) return "传闻说，苍莽林西是清溪河谷，北渡再往北才是雁门荒原和废壑。";
-  return "官道上狼多。药铺正在找人，山道上的门也还关着。";
+  return "官道上狼多。药铺的门开着，山道上的门也还关着。";
 };
 
 JH.rumorText = function (state) {
@@ -697,8 +766,9 @@ JH.rumorText = function (state) {
 JH.survey = function (state, id) {
   var site = JH.SITES && JH.SITES[id];
   if (!site) return { ok: false, text: "这里没什么特别的。" };
-  if (state.flags["site:" + id]) return { ok: false, text: site.again || "你已经翻过这里了。" };
-  state.flags["site:" + id] = 1;
+  var seenKey = id === "realm-stone" ? ("site:realm-stone:" + (state.realm | 0)) : ("site:" + id);
+  if (state.flags[seenKey]) return { ok: false, text: site.again || "你已经翻过这里了。" };
+  state.flags[seenKey] = 1;
   var names = [];
   (site.items || []).forEach(function (it) {
     if (!JH.ITEMS[it.id]) return;
@@ -708,6 +778,10 @@ JH.survey = function (state, id) {
   var text = site.text || "你找到了一些东西。";
   if (id === "sanctum-wall" && state.sect && JH.WALL_LINE && JH.WALL_LINE[state.sect]) {
     text += JH.WALL_LINE[state.sect];
+  }
+  if (site.potential) {
+    state.potential += site.potential;
+    text += "潜能 +" + site.potential + "。";
   }
   if (names.length) text += "获得：" + names.join("、") + "。";
   JH.pushLog(state, names.length ? "你在这里找到了" + names.join("、") + "。" : text);
@@ -929,6 +1003,7 @@ function eventReady(e, ctx) {
   if (e.joined && !ctx.sect) return false;
   if (e.when && ctx.moment && e.when.indexOf(ctx.moment) < 0) return false;
   if (e.minRealm != null && (ctx.realm || 0) < e.minRealm) return false;
+  if (e.maxRealm != null && (ctx.realm || 0) > e.maxRealm) return false;
   if ((ctx.recentEvents || []).indexOf(e.id) >= 0) return false;
   if (ctx.lastEvent && ctx.lastEvent === e.id) return false;
   var cd = e.cooldown || 4;
@@ -941,6 +1016,8 @@ function eventReady(e, ctx) {
   if (e.need === "cold" && !ctx.cold) return false;
   if (e.needTurnin && !ctx.justTurned) return false;
   if (e.needFlag && !(ctx.flags && ctx.flags[e.needFlag])) return false;
+  if (e.unlessFlag && ctx.flags && ctx.flags[e.unlessFlag]) return false;
+  if (e.skipTags && e.skipTags.some(function (t) { return (ctx.enemyTags || []).indexOf(t) >= 0; })) return false;
   if (e.thread) {
     var beat = (ctx.threadBeats && ctx.threadBeats[e.thread]) || 0;
     if (e.minBeat != null && beat < e.minBeat) return false;
@@ -948,8 +1025,8 @@ function eventReady(e, ctx) {
     if (e.minBeat == null && !beat) return false;
   }
   if (ctx.onlyThread && !e.thread) return false;
+  if (e.placeTags && !e.placeTags.some(function (t) { return (ctx.placeTags || []).indexOf(t) >= 0; })) return false;
   if (!ctx.relax) {
-    if (e.placeTags && !e.placeTags.some(function (t) { return ctx.placeTags.indexOf(t) >= 0; })) return false;
     if (e.enemyTags && !e.enemyTags.some(function (t) { return ctx.enemyTags.indexOf(t) >= 0; })) return false;
     if (e.time != null && e.time !== ctx.time) return false;
   }
@@ -1118,7 +1195,10 @@ JH.applyEffects = function (state, effects, battle) {
   }
   if (effects.mp) state.mp += effects.mp;
   if (effects.exp) lines = lines.concat(gainExp(state, effects.exp));
-  if (effects.potential) state.potential += effects.potential;
+  if (effects.potential) {
+    state.potential += effects.potential;
+    lines.push("潜能 +" + effects.potential + "。");
+  }
   if (effects.copper) state.copper = Math.max(0, state.copper + effects.copper);
   if (effects.rep) {
     var r = effects.rep;
@@ -1266,7 +1346,6 @@ JH.standardPractice = function (state) {
     state.potential += pot0;
     var linesW = ["你在空地上把拳脚和兵器又走了一遍。招式还粗，手脚却比昨日熟一点。", "潜能 +" + pot0 + "。"];
     noteCleanPractice(state, linesW);
-    state.time = (state.time + 1) % 4;
     JH.clampVitals(state);
     return { lines: linesW, potential: pot0, hpLoss: 0, bad: false };
   }
@@ -1343,13 +1422,15 @@ JH.standardPractice = function (state) {
     state.mp = Math.min(JH.maxMp(state), state.mp + healAmount(state, 4));
   }
   if (hpLoss) state.hp = Math.max(1, state.hp - hpLoss);
-  state.time = (state.time + 1) % 4;
   JH.clampVitals(state);
   lines.push("潜能 +" + pot + "。");
   return { lines: lines, potential: pot, hpLoss: hpLoss, bad: bad };
 };
 
-function combatLine(state, key, foe) {
+function combatLine(state, key, foe, battle) {
+  if (battle && battle.tags && battle.tags.indexOf("beast") >= 0 && JH.BEAST_LOGS && JH.BEAST_LOGS[key] && JH.BEAST_LOGS[key].length) {
+    return JH.BEAST_LOGS[key][rand(JH.BEAST_LOGS[key].length)].replaceAll("{foe}", foe);
+  }
   var book = state.sect && JH.SECTS[state.sect] ? JH.SECTS[state.sect].logs : JH.WANDER_LOGS;
   var pack = (book && book[key] && book[key].length) ? book[key] : (book.atk || JH.WANDER_LOGS.atk);
   return pack[rand(pack.length)].replaceAll("{foe}", foe);
@@ -1415,7 +1496,8 @@ JH.monsterMark = function (m) {
   if (m.tags.indexOf("cult") >= 0) return "邪气";
   if (m.tags.indexOf("soldier") >= 0) return "甲厚";
   if (m.tags.indexOf("bandit") >= 0) return "抢钱";
-  if (m.tags.indexOf("beast") >= 0) return m.level >= 7 ? "凶兽" : "掉皮";
+  if (m.id === "boss") return "守墓";
+  if (m.tags.indexOf("beast") >= 0) return m.level >= 7 ? "凶兽" : "有皮";
   return "可战";
 };
 
@@ -1428,7 +1510,7 @@ JH.monsterTell = function (m) {
   if (m.tags.indexOf("soldier") >= 0) return "甲厚，打得慢。身上也许有信物。";
   if (m.tags.indexOf("bandit") >= 0) return "他们为钱动手，也更容易掉钱和兵器。";
   if (m.tags.indexOf("beast") >= 0 && m.level >= 7) return "凶兽。皮和骨都比野狗值钱，爪也更狠。";
-  if (m.tags.indexOf("beast") >= 0) return "野兽。钱少，多半掉皮。";
+  if (m.tags.indexOf("beast") >= 0) return "野兽。爪牙利，铜钱少，身上也许有皮。";
   return "寻常对手，没有特别的花头。";
 };
 
@@ -1577,7 +1659,7 @@ JH.playerStrike = function (state, battle, kind) {
   if (skill) key = skill.lv >= 6 ? "skillHigh" : "skill";
   if (!tagOk && skill) lines.push("兵刃不合，招式发不开。");
   if (Math.random() > hit) {
-    lines.push(combatLine(state, "miss", battle.name));
+    lines.push(combatLine(state, "miss", battle.name, battle));
     state.prof.weapon += 1;
     return { lines: lines, ended: null };
   }
@@ -1611,7 +1693,7 @@ JH.playerStrike = function (state, battle, kind) {
     lines.push("蚀劲沾上了" + battle.name + "的伤口。");
   }
   var book = state.sect && JH.SECTS[state.sect] ? JH.SECTS[state.sect].logs : JH.WANDER_LOGS;
-  var mainLine = combatLine(state, (key === "skillHigh" && !(book.skillHigh || []).length) ? "skill" : key, battle.name);
+  var mainLine = combatLine(state, (key === "skillHigh" && !(book.skillHigh || []).length) ? "skill" : key, battle.name, battle);
   if (lines.length && lines[0].indexOf("兵刃不合") === 0) lines.splice(1, 0, mainLine);
   else lines.unshift(mainLine);
   if (skill) state.skills[skill.id].exp += 4;
@@ -1647,7 +1729,7 @@ JH.enemyStrike = function (state, battle) {
   var cap = 0.12 + JH.internalLevel(state) * 0.025 + state.prof.qing / 800;
   dodge = JH.clamp(dodge, 0.03, cap);
   if (Math.random() < dodge) {
-    lines.push(combatLine(state, "dodge", battle.name));
+    lines.push(combatLine(state, "dodge", battle.name, battle));
     state.prof.qing += 1;
     return { lines: lines, ended: null };
   }
@@ -1663,7 +1745,7 @@ JH.enemyStrike = function (state, battle) {
   if (styleTaken && styleTaken.taken) dmg = Math.max(1, Math.round(dmg * styleTaken.taken));
   if (styleTaken && styleTaken.coldHurt && state.status.cold) dmg += 2;
   state.hp -= dmg;
-  lines.push(combatLine(state, "hurt", battle.name));
+  lines.push(combatLine(state, "hurt", battle.name, battle));
   if (styleTaken && styleTaken.healOnHurt) {
     state.hp += styleTaken.healOnHurt;
     lines.push("金身挡住一截，你收回一点气血。");
@@ -1729,6 +1811,7 @@ JH.finishVictory = function (state, battle) {
   state.wins = (state.wins || 0) + 1;
   state.kills[battle.monsterId] = (state.kills[battle.monsterId] || 0) + 1;
   tickTaskKill(state, battle.monsterId);
+  var questJade = battle.quest === "jade" && state.tasks && state.tasks.jade && state.tasks.jade.status === "active" && !(state.flags && state.flags["jade-from-bandit"]);
   state.prof.weapon += 1;
   if (JH.hasTrait(state, "yao")) state.hp += 6;
   var freedDrill = false;
@@ -1738,12 +1821,19 @@ JH.finishVictory = function (state, battle) {
   }
   var levelLines = gainExp(state, exp);
   var drops = rollDrops(state, battle);
+  if (questJade) {
+    if (!state.flags) state.flags = {};
+    state.flags["jade-from-bandit"] = 1;
+    state.tasks.jade.progress = 1;
+    if (drops.indexOf("jade") < 0) drops.push("jade");
+  }
   drops.forEach(function (id) { JH.addItem(state, id, 1); });
   var gearDrop = JH.rollCombatGear ? JH.rollCombatGear(state, battle) : null;
   var gearUid = null;
   var lines = [battle.name + "倒地不起。你收势而立，气息还没平。"];
   lines.push("经验 " + exp + "，潜能 " + potential + "，铜钱 " + copper + "。");
   if (drops.length) lines.push("获得：" + drops.map(function (id) { return JH.ITEMS[id].name; }).join("、") + "。");
+  if (questJade) lines.push("山贼腰上的养气玉滚到你脚边。");
   if (gearDrop) {
     gearUid = JH.addItem(state, gearDrop.base, 1, gearDrop);
     lines.push("地上还有一件" + JH.gearName({ id: gearDrop.base, gear: gearDrop }) + "。");
@@ -1894,7 +1984,7 @@ JH.npcView = function (state, id) {
   if (npc.role === "inn") {
     return {
       title: "客栈",
-      text: "伙计指了指柜上的账：「住店 10 文，睡到清晨，伤好一半。热汤 18 文，人会缓得更透。」" + JH.rumorBrief(state),
+      text: "伙计指了指柜上的账：「住店 10 文，睡到清晨。气血若不到七成，会补到七成上下，内力也回来一点。热汤 18 文，人会缓得更透。吃饭也能把今日的坐数找回。」",
       actions: [{ id: "meal", label: "热汤（18文）" }, { id: "rest", label: "住店（10文）" }]
     };
   }

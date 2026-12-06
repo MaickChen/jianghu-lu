@@ -58,7 +58,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
     "dan": c(32, 34, 12, RED, 2.2) + c(32, 34, 4, GOLD, 1.4),
     "yangqi": s("M22 28 H42 V46 H22 Z", TEAL, 1.8) + c(32, 36, 5, TEAL, 1.6) + s("M32 16 C28 20 36 22 32 26", TEAL, 1.3),
     "peiyuan": s("M24 22 H40 L44 30 V48 H20 V30 Z", GOLD, 1.8) + c(32, 36, 5, RED, 1.8) + s("M26 22 C28 14 36 14 38 22", GOLD, 1.4),
-    "pelt": s("M22 18 C16 22 14 34 20 46 C28 54 42 52 48 40 C52 28 46 16 36 14 C30 12 26 14 22 18 Z") + s("M26 28 C32 34 36 26 44 32", GOLD, 1.3) + s("M34 46 C36 52 40 54 42 50", GOLD, 1.2),
+    "pelt": s("M18 22 C14 30 16 44 28 50 C40 56 52 46 50 32 C48 18 36 14 26 16 C22 16 20 18 18 22 Z", GOLD, 2) + s("M24 28 C30 34 36 26 44 34", INK, 1.4) + s("M30 40 C34 48 40 46 42 40", INK, 1.3) + dot(28, 26, 1.2) + dot(36, 24, 1.1),
     "bone": s("M22 40 C16 36 16 26 24 26 C28 18 36 18 40 26 C48 26 48 36 42 40 C36 46 28 46 22 40 Z"),
     "tiger": s("M20 42 C14 36 16 24 26 24 C30 14 38 14 42 24 C50 24 50 38 42 44 C34 50 26 50 20 42 Z", GOLD, 2) + s("M28 30 H34 M30 36 H38", RED, 1.3),
     "sand": dot(24, 40, 3, GOLD) + dot(34, 42, 4, GOLD) + dot(44, 38, 2.5, GOLD) + dot(30, 32, 2, GOLD) + dot(40, 30, 1.6, GOLD),
@@ -111,6 +111,19 @@ var JH = globalThis.JH || (globalThis.JH = {});
     rope: "软索"
   };
 
+  JH.qualityLabel = function (q) {
+    if (q === "凡铁" || q === "凡品") return "凡品";
+    if (q === "精铸" || q === "灵品") return "灵品";
+    if (q === "珍品") return "珍品";
+    if (q === "名器" || q === "传世") return "名器";
+    return q || "凡品";
+  };
+
+  JH.traitIcon = function (id) {
+    var mark = id === "meng" ? "掌" : id === "hou" ? "皮" : id === "qing" ? "步" : id === "yao" ? "药" : "眼";
+    return frame("<text x=\"32\" y=\"40\" text-anchor=\"middle\" font-size=\"22\" fill=\"" + INK + "\" font-family=\"serif\">" + mark + "</text>");
+  };
+
   JH.itemIcon = function (id) {
     return frame(ART[id] || s("M22 22 H42 V42 H22 Z"));
   };
@@ -120,13 +133,13 @@ var JH = globalThis.JH || (globalThis.JH = {});
     if (item.kind === "weapon") {
       var kind = TAG[item.tag] || "兵器";
       var sect = item.sect && JH.SECTS && JH.SECTS[item.sect] ? JH.SECTS[item.sect].name + "常用。" : "";
-      return kind + "。底子攻击 " + item.atk + "，" + (item.quality || "凡铁") + "。" + sect + "武功对不上这种兵器时，伤害和命中大约七折。";
+      return kind + "。底子攻击 " + item.atk + "，" + JH.qualityLabel(item.quality) + "。" + sect + "武功对不上这种兵器时，伤害和命中大约七折。";
     }
     if (item.kind === "armor") {
       var line = "衣甲。防御 +" + (item.def || 0);
       if (item.hp) line += "，气血上限 +" + item.hp;
       if (item.agi) line += "，身法 +" + item.agi;
-      if (item.quality) line += "。" + item.quality;
+      if (item.quality) line += "。" + JH.qualityLabel(item.quality);
       return line + "。";
     }
     if (item.kind === "accessory") {
@@ -135,7 +148,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
       if (item.mp) acc += "内力上限 +" + item.mp + "。";
       if (item.agi) acc += "身法 +" + item.agi + "。";
       if (item.resist === "poison") acc += "佩上后，中毒掉的气血会少一截。";
-      if (item.quality) acc += item.quality + "。";
+      if (item.quality) acc += JH.qualityLabel(item.quality) + "。";
       return acc;
     }
     var lead = LEAD[item.id] || item.desc || item.name;

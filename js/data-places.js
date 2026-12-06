@@ -21,7 +21,8 @@ JH.PLACES = {
       var sect = JH.SECTS[id];
       var check = JH.joinCheck(s, id);
       var tail = s.sect === id ? "你已经是这里的人。" : (check.ok ? "守门人打量了你一会儿，点头道：门槛，你够了。" : "守门人摇头：" + check.missing.join("；") + "。");
-      return sect.gateDesc + tail;
+      var gateText = s.sect === id ? sect.gateDesc : String(sect.gateDesc).split("师父").join("守门人");
+      return gateText + tail;
     },
     tags: ["sect", "safe"], danger: 0, rec: "入门", safe: true,
     exits: [
@@ -49,7 +50,7 @@ JH.PLACES = {
       { dir: "南", to: "town", label: "青石镇" },
       { dir: "北", to: "gate", label: "当前山门" }
     ],
-    nearby: function () {
+    nearby: function (s) {
       var rows = [{ kind: "joinlist", name: "拜师名录", tag: "门槛" }];
       JH.SECT_ORDER.forEach(function (id) {
         rows.push({ kind: "gate", id: id, name: JH.SECTS[id].name, tag: "山门" });
@@ -101,7 +102,8 @@ JH.PLACES = {
     desc: function (s) {
       var base = "官道两侧古槐成荫，风过时叶声沙沙。远处酒旗隐约可见，路边灌木里常有兽影一闪。";
       var jade = s.tasks && s.tasks.jade;
-      if (jade && jade.status === "active") base += "坡下有山贼，腰里别着一块不该属于他们的玉。";
+      if (jade && jade.status === "active" && !(s.flags && s.flags["jade-from-bandit"])) base += "坡下有山贼，腰里别着一块不该属于他们的玉。";
+      else if (jade && jade.status === "active") base += "那块玉已经不在贼身上了。";
       var oath = s.tasks && s.tasks.oath;
       if (oath && oath.status === "active" && !(s.flags && s.flags["oath-told"])) base += "要去废垒，先上北坡，再北渡，荒原往东。";
       return base;
@@ -115,7 +117,11 @@ JH.PLACES = {
     nearby: function (s) {
       var list = [npc("helianshuo", "赫连朔", "边关"), enemy("dog", "可挑战"), enemy("wolf")];
       var jade = s.tasks && s.tasks.jade;
-      if (jade && jade.status === "active") list.push(enemy("bandit", "寻玉"));
+      if (jade && jade.status === "active" && !(s.flags && s.flags["jade-from-bandit"])) {
+        var quarry = enemy("bandit", "寻玉");
+        quarry.quest = "jade";
+        list.push(quarry);
+      }
       list.push(explore());
       return list;
     },
@@ -305,6 +311,11 @@ JH.SITES = {
     items: [{ id: "xiang", n: 1 }],
     text: "禁制石裂了一半。缝里没有残页，只有一截还能点的静心香。石上的字指向北面的石室，和废垒旗杆下的那张是一套。",
     again: "石缝空了。巡卫和邪修还在附近转。"
+  },
+  "realm-stone": {
+    potential: 6,
+    text: "碑上没有名字，只留着你这一境刚刚想通的那一句。你在碑前站了一会儿，气沉下去一点。",
+    again: "这块碑你这一境已经看过。再破一境，它会换一句。"
   },
   "sanctum-wall": {
     items: [{ id: "page", n: 1 }],

@@ -163,7 +163,7 @@ JH.TASKS = {
     need: 1,
     kind: "kill",
     ids: ["bandit", "bandit-boss", "green-blade"],
-    rewards: { copper: 16, exp: 28, rep: 1, items: [{ id: "jade", n: 1 }] }
+    rewards: { copper: 16, exp: 28, rep: 1 }
   },
   oath: {
     name: "带一句话",
