@@ -2,87 +2,10 @@ var JH = globalThis.JH || (globalThis.JH = {});
 
 (function () {
   var INK = "#1a1410";
-  var RED = "#9b2d20";
-  var GOLD = "#8a6a32";
-  var TEAL = "#3a5a62";
-  var GREEN = "#2c5a3c";
 
   function frame(inner) {
     return "<svg class=\"item-ico\" viewBox=\"0 0 64 64\" aria-hidden=\"true\"><rect x=\"2\" y=\"2\" width=\"60\" height=\"60\" rx=\"10\" fill=\"#f6efe0\" stroke=\"" + INK + "\" stroke-width=\"1.4\"/>" + inner + "</svg>";
   }
-  function s(d, color, w) {
-    return "<path d=\"" + d + "\" fill=\"none\" stroke=\"" + (color || INK) + "\" stroke-width=\"" + (w || 1.8) + "\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>";
-  }
-  function f(d, color) {
-    return "<path d=\"" + d + "\" fill=\"" + (color || INK) + "\"/>";
-  }
-  function c(cx, cy, r, color, w) {
-    return "<circle cx=\"" + cx + "\" cy=\"" + cy + "\" r=\"" + r + "\" fill=\"none\" stroke=\"" + (color || INK) + "\" stroke-width=\"" + (w || 1.6) + "\"/>";
-  }
-  function dot(cx, cy, r, color) {
-    return "<circle cx=\"" + cx + "\" cy=\"" + cy + "\" r=\"" + r + "\" fill=\"" + (color || INK) + "\"/>";
-  }
-
-  var ART = {
-    "staff-wood": s("M32 10 V50") + c(32, 18, 5) + c(32, 30, 5) + s("M24 50 H40", GOLD, 2),
-    "staff-bamboo": s("M32 8 V52", GREEN, 2.4) + s("M26 18 H38 M26 28 H38 M26 38 H38", GREEN, 1.4),
-    "staff-wolf": f("M28 12 H36 V40 H28 Z") + f("M24 16 L28 20 L28 14 Z") + f("M40 22 L36 26 L36 18 Z") + f("M24 32 L28 36 L28 28 Z") + s("M26 46 H38", GOLD, 2),
-    "sword-qing": f("M30 8 L34 8 L33 42 L31 42 Z", TEAL) + s("M24 42 H40 M32 42 V52") + s("M28 14 H36", TEAL, 1),
-    "sword-soft": s("M32 10 C38 18 26 26 32 34 C38 42 26 48 32 54", TEAL, 2),
-    "sword-soft2": s("M32 10 C40 18 24 26 32 34 C40 42 24 48 32 54", TEAL, 2.4) + s("M22 30 H28 M36 38 H42", TEAL, 1.2),
-    "sword-jin": f("M30 8 L34 8 L33 40 L31 40 Z") + s("M22 40 H42", GOLD, 2) + s("M32 40 V52") + f("M30 16 H34 V22 H30 Z", GOLD),
-    "sword-chen": f("M30 8 L34 8 L33 44 L31 44 Z") + s("M18 44 H46 M32 44 V54", GOLD, 1.6) + s("M32 14 V40", INK, 1.4),
-    "sword-hunt": f("M31 10 L33 10 L33 40 L31 40 Z", TEAL) + s("M24 40 H40 M32 40 V54") + s("M28 16 L36 22 M36 16 L28 22", TEAL, 1.1),
-    "sword-steel": f("M29 8 L35 8 L34 44 L30 44 Z") + s("M20 44 H44 M32 44 V54") + s("M32 12 V40", "#d9d3c4", 1.2),
-    "sword-zhen": f("M30 6 L34 6 L33 46 L31 46 Z") + s("M32 10 V42", GOLD, 1.4) + s("M18 46 H46 M32 46 V56"),
-    "sword-jiuxuan": f("M30 6 L34 6 L33 48 L31 48 Z") + s("M32 8 V44", RED, 1.2) + f("M32 18 L35 22 L32 20 L29 22 Z", RED) + s("M18 48 H46 M32 48 V56", GOLD, 1.6),
-    "blade-iron": f("M34 8 C44 22 36 36 28 44 L22 38 C32 32 38 18 30 8 Z") + s("M24 42 L14 56", INK, 3) + s("M20 40 H34", GOLD, 2.4),
-    "blade-fire": f("M36 8 C46 22 38 36 28 44 L22 38 C34 30 40 16 30 8 Z") + s("M30 16 C36 26 32 34 26 40", RED, 1.6) + s("M24 42 L14 56", RED, 3) + s("M18 40 H34", RED, 2.2),
-    "blade-hou": f("M32 8 C46 20 40 36 30 46 L20 38 C32 30 36 18 28 8 Z") + s("M22 40 L12 56", INK, 3.4) + s("M18 38 H36", GOLD, 2.6),
-    "blade-duan": f("M34 12 C42 22 36 34 28 42 L24 36 C32 30 36 20 30 12 Z") + s("M26 40 L16 54", INK, 2.6) + s("M30 18 L38 24", GOLD, 1.4),
-    "gloves-poison": s("M24 40 C24 28 28 22 32 22 C36 22 40 28 40 40") + s("M26 24 L24 16 M32 22 L32 12 M38 24 L42 16") + dot(28, 34, 1.4, GREEN) + dot(34, 36, 1.4, GREEN) + dot(38, 32, 1.4, GREEN),
-    "gloves-palm": s("M22 42 C22 28 26 20 32 20 C38 20 42 28 42 42 Z") + s("M26 24 L24 14 M32 20 V12 M38 24 L42 14"),
-    "gloves-lock": s("M20 44 C20 26 26 18 32 18 C38 18 44 26 44 44 Z") + s("M24 22 L20 12 M32 18 V10 M40 22 L46 12") + s("M24 34 H40", GOLD, 1.6),
-    "gloves-push": s("M22 44 C22 28 26 18 32 18 C38 18 42 28 42 44 Z", TEAL, 1.8) + s("M26 24 L22 14 M32 18 V10 M38 24 L44 14", TEAL, 1.4),
-    "xiao-bi": s("M12 32 H52", TEAL, 3) + dot(22, 32, 1.2, "#f6efe0") + dot(30, 32, 1.2, "#f6efe0") + dot(38, 32, 1.2, "#f6efe0") + dot(46, 32, 1.2, "#f6efe0"),
-    "xiao-dong": s("M10 34 H54", INK, 3.2) + dot(20, 34, 1.3, "#f6efe0") + dot(28, 34, 1.3, "#f6efe0") + dot(36, 34, 1.3, "#f6efe0") + dot(44, 34, 1.3, "#f6efe0") + s("M16 28 H22 M42 28 H48", GOLD, 1.2),
-    "needle-fine": s("M22 24 H42 V44 H22 Z") + s("M28 20 V38 M32 16 V38", INK, 1.2),
-    "needle-box": s("M18 22 H46 V46 H18 Z") + s("M24 18 V40 M32 14 V40 M40 18 V40", GREEN, 1.4),
-    "rope": s("M32 16 C44 16 46 28 34 30 C20 32 18 44 32 46", TEAL, 2) + c(32, 30, 4, TEAL),
-    "rope-cold": s("M32 14 C46 16 48 28 34 32 C18 36 16 46 32 50", TEAL, 2.4) + c(32, 32, 4, TEAL) + s("M22 24 H28 M38 40 H44", TEAL, 1.2),
-    "cloth": s("M22 18 L32 14 L42 18 L46 46 H18 L22 18 Z") + s("M26 18 V28 M38 18 V28"),
-    "robe": s("M16 20 L32 14 L48 20 L52 50 H12 Z") + s("M24 20 V34 M40 20 V34") + s("M20 36 H44", GOLD, 1.2),
-    "silk": s("M24 18 L32 14 L40 18 L44 48 H20 Z") + s("M24 26 H40 M24 32 H40 M24 38 H40", TEAL, 1) + s("M28 22 V44 M36 22 V44", TEAL, 1),
-    "silk-cold": s("M22 16 L32 12 L42 16 L48 50 H16 Z") + s("M22 24 H42 M22 30 H42 M22 36 H42 M22 42 H42", TEAL, 1.3) + s("M26 20 V46 M32 18 V48 M38 20 V46", TEAL, 1.2),
-    "leather": s("M22 16 H42 V48 H22 Z") + s("M22 24 H42 M22 32 H42 M22 40 H42") + s("M32 16 V48", GOLD, 1.2),
-    "heart": c(32, 30, 12, GOLD, 2) + c(32, 30, 6, RED, 1.4) + s("M20 48 H44"),
-    "fang": f("M30 16 L34 16 L36 36 L28 36 Z") + s("M24 16 H40", GOLD, 1.4) + s("M32 12 V16"),
-    "jade": c(32, 32, 12, TEAL, 2.2) + c(32, 32, 4, TEAL, 1.4),
-    "charm": s("M24 14 H40 V46 H24 Z") + s("M28 22 H36 M30 28 H34 M28 36 H36", RED, 1.3),
-    "sachet": s("M24 24 H40 L44 48 H20 Z", GREEN, 1.8) + s("M28 24 C30 16 34 16 36 24", GREEN, 1.6) + dot(32, 34, 1.6, GREEN),
-    "yao": s("M26 18 H38 V24 H26 Z") + s("M24 24 H40 V48 H24 Z") + s("M24 32 H40", RED, 1.4),
-    "qi": c(32, 34, 10, TEAL, 2) + s("M32 24 V28", TEAL, 1.4),
-    "liao": s("M20 22 H44 L40 48 H24 Z") + s("M24 30 H40 M26 36 H38", GOLD, 1.2),
-    "du": c(32, 34, 10, GREEN, 2) + s("M26 34 H38", GREEN, 1.4),
-    "xiang": s("M32 44 V18", GOLD, 2) + s("M32 18 C28 12 36 10 32 6", TEAL, 1.3) + s("M24 46 H40"),
-    "dan": c(32, 34, 12, RED, 2.2) + c(32, 34, 4, GOLD, 1.4),
-    "yangqi": s("M22 28 H42 V46 H22 Z", TEAL, 1.8) + c(32, 36, 5, TEAL, 1.6) + s("M32 16 C28 20 36 22 32 26", TEAL, 1.3),
-    "peiyuan": s("M24 22 H40 L44 30 V48 H20 V30 Z", GOLD, 1.8) + c(32, 36, 5, RED, 1.8) + s("M26 22 C28 14 36 14 38 22", GOLD, 1.4),
-    "pelt": s("M18 22 C14 30 16 44 28 50 C40 56 52 46 50 32 C48 18 36 14 26 16 C22 16 20 18 18 22 Z", GOLD, 2) + s("M24 28 C30 34 36 26 44 34", INK, 1.4) + s("M30 40 C34 48 40 46 42 40", INK, 1.3) + dot(28, 26, 1.2) + dot(36, 24, 1.1),
-    "bone": s("M22 40 C16 36 16 26 24 26 C28 18 36 18 40 26 C48 26 48 36 42 40 C36 46 28 46 22 40 Z"),
-    "tiger": s("M20 42 C14 36 16 24 26 24 C30 14 38 14 42 24 C50 24 50 38 42 44 C34 50 26 50 20 42 Z", GOLD, 2) + s("M28 30 H34 M30 36 H38", RED, 1.3),
-    "sand": dot(24, 40, 3, GOLD) + dot(34, 42, 4, GOLD) + dot(44, 38, 2.5, GOLD) + dot(30, 32, 2, GOLD) + dot(40, 30, 1.6, GOLD),
-    "poisonbag": s("M24 22 H40 L44 48 H20 Z", GREEN, 1.8) + s("M30 22 C32 14 36 14 36 22", GREEN) + s("M32 48 V56", GREEN, 1.4) + dot(32, 56, 1.5, GREEN),
-    "coldiron": f("M18 40 L28 18 L32 28 Z", TEAL) + f("M30 42 L44 20 L46 32 Z", TEAL) + f("M26 48 L36 34 L40 48 Z", TEAL),
-    "cao": s("M32 48 C32 36 24 28 22 16", GREEN, 1.8) + s("M32 48 C32 34 42 26 44 14", GREEN, 1.8) + s("M22 16 C28 18 30 22 32 24 M44 14 C38 18 36 22 32 26", GREEN, 1.4),
-    "page": s("M20 14 H40 L44 18 V50 H20 Z") + s("M24 24 H38 M24 30 H36 M24 36 H38", GOLD, 1.2),
-    "blood": f("M32 12 L44 32 L32 52 L20 32 Z", RED) + s("M32 20 V44", "#f6efe0", 1.2),
-    "token": s("M20 18 H44 V46 H20 Z", GOLD, 1.8) + s("M26 28 H38 M28 34 H36", RED, 1.4),
-    "pill": c(32, 34, 11, GOLD, 2) + s("M22 34 H42", RED, 1.6),
-    "plate": s("M16 22 C24 14 40 14 48 24 V40 C40 48 24 48 16 40 Z") + s("M22 28 H42 M24 34 H40", GOLD, 1.2),
-    "manual-can": s("M18 16 H40 V50 H18 Z") + s("M40 16 L46 20 V54 H24") + s("M24 26 H34 M24 32 H32", GOLD, 1.2),
-    "manual-full": s("M16 14 H42 V52 H16 Z") + s("M42 14 L50 18 V56 H22") + f("M20 20 H38 V24 H20 Z", GOLD) + s("M22 32 H36 M22 38 H34", RED, 1.2)
-  };
 
   var LEAD = {
     yao: "金创药，敷外伤。",
@@ -134,8 +57,97 @@ var JH = globalThis.JH || (globalThis.JH = {});
     return frame("<text x=\"32\" y=\"40\" text-anchor=\"middle\" font-size=\"22\" fill=\"" + INK + "\" font-family=\"serif\">" + mark + "</text>");
   };
 
+  var FILE = {
+    "staff-wood": "staff-common",
+    "staff-bamboo": "staff-common",
+    "staff-wolf": "staff-mid",
+    "sword-qing": "sword-common",
+    "sword-jin": "sword-common",
+    "sword-chen": "sword-mid",
+    "sword-hunt": "sword-mid",
+    "sword-steel": "sword-mid",
+    "sword-soft": "soft-common",
+    "sword-soft2": "soft-mid",
+    "blade-iron": "blade-common",
+    "blade-fire": "blade-common",
+    "blade-hou": "blade-mid",
+    "blade-duan": "blade-mid",
+    "gloves-poison": "fist-common",
+    "gloves-palm": "fist-common",
+    "gloves-lock": "fist-mid",
+    "gloves-push": "fist-mid",
+    "needle-fine": "needle-common",
+    "needle-box": "needle-mid",
+    rope: "rope-common",
+    "rope-cold": "rope-mid",
+    "xiao-bi": "music-common",
+    "xiao-dong": "music-mid",
+    "sword-zhen": "sword-zhen",
+    "sword-jiuxuan": "sword-jiuxuan",
+    cloth: "cloth",
+    robe: "robe",
+    silk: "silk",
+    "silk-cold": "silk-cold",
+    leather: "leather",
+    heart: "heart",
+    fang: "fang",
+    jade: "jade",
+    charm: "charm",
+    sachet: "sachet",
+    yao: "yao",
+    qi: "qi",
+    liao: "liao",
+    du: "du",
+    xiang: "xiang",
+    dan: "dan",
+    yangqi: "yangqi",
+    peiyuan: "peiyuan",
+    pelt: "pelt",
+    bone: "bone",
+    tiger: "tiger",
+    sand: "sand",
+    poisonbag: "poisonbag",
+    coldiron: "coldiron",
+    cao: "cao",
+    page: "page",
+    blood: "blood",
+    token: "token",
+    pill: "pill",
+    plate: "plate",
+    "manual-can": "manual-can",
+    "manual-full": "manual-full"
+  };
+
+  function iconFile(id) {
+    if (FILE[id]) return FILE[id];
+    var item = JH.ITEMS && JH.ITEMS[id];
+    if (!item) return "yao";
+    var mid = item.quality && item.quality !== "凡铁" && item.quality !== "凡品";
+    var tier = mid ? "mid" : "common";
+    if (item.kind === "weapon") {
+      if (item.tag === "staff") return "staff-" + tier;
+      if (item.tag === "soft") return "soft-" + tier;
+      if (item.tag === "blade") return "blade-" + tier;
+      if (item.tag === "fist" || item.tag === "palm") return "fist-" + tier;
+      if (item.tag === "needle") return "needle-" + tier;
+      if (item.tag === "rope") return "rope-" + tier;
+      if (item.tag === "music") return "music-" + tier;
+      if (item.quality === "名器") return "sword-zhen";
+      if (item.quality === "传世") return "sword-jiuxuan";
+      return "sword-" + tier;
+    }
+    if (item.kind === "armor") {
+      if (item.id && FILE[item.id]) return FILE[item.id];
+      return "cloth";
+    }
+    if (item.kind === "accessory") return "jade";
+    if (item.kind === "manual") return item.manual === "full" ? "manual-full" : "manual-can";
+    if (item.kind === "mat") return "cao";
+    return "yao";
+  }
+
   JH.itemIcon = function (id) {
-    return frame(ART[id] || s("M22 22 H42 V42 H22 Z"));
+    return "<img class=\"item-ico\" alt=\"\" src=\"img/items/" + iconFile(id) + ".png\">";
   };
 
   JH.itemUseLine = function (item) {

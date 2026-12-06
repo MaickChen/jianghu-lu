@@ -661,8 +661,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
     $("battle-me-name").textContent = state.name;
     $("battle-foe-name").textContent = battle.name;
     battle.quest = extra.quest || "";
-    if (battle.wolf) $("foe-art").innerHTML = "<img alt=\"" + esc(battle.name) + "\" src=\"img/wolf.jpg\">";
-    else if (JH.foeArt && JH.foeArt(monsterId)) $("foe-art").innerHTML = JH.foeArt(monsterId);
+    if (JH.foeArt && JH.foeArt(monsterId)) $("foe-art").innerHTML = JH.foeArt(monsterId);
     else $("foe-art").innerHTML = "<div class=\"glyph\">" + esc(battle.glyph || "敌") + "</div>";
     $("log").innerHTML = "";
     $("battle").classList.add("show");
@@ -1047,11 +1046,10 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var view = JH.npcView(state, id);
     var buttons = (view.actions || []).map(function (a, i) { return { id: a.id, label: a.label, primary: i === 0 }; });
     buttons.push({ id: "close", label: "告辞" });
-    var room = id === "yaopu" ? "clinic" : id === "smith" ? "smith" : id === "inn" ? "inn" : "";
     var npcMeta = JH.NPCS[id];
     var coin = npcMeta && (npcMeta.role === "shop" || npcMeta.role === "inn") ? state.copper : null;
     showSheet({
-      art: room && JH.roomArt ? JH.roomArt(room) : "",
+      art: JH.npcArt ? JH.npcArt(id, state) : "",
       title: view.title,
       coin: coin,
       paragraphs: [view.text],
