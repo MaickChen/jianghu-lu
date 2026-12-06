@@ -52,7 +52,6 @@ JH.PLACES = {
     ],
     nearby: function (s) {
       var rows = [{ kind: "joinlist", name: "拜师名录", tag: "门槛" }];
-      if (s && (s.realm | 0) >= 1) rows.push(site("realm-stone", "境界碑"));
       JH.SECT_ORDER.forEach(function (id) {
         rows.push({ kind: "gate", id: id, name: JH.SECTS[id].name, tag: "山门" });
       });

@@ -177,6 +177,12 @@ function gainExp(state, n) {
     state.hp += JH.maxHp(state) - beforeHp;
     state.mp += JH.maxMp(state) - beforeMp;
     lines.push("你的气血与内力一起长了一截，到了第 " + state.level + " 级。");
+    var realmVisit = (JH.REALM_VISITS || [])[state.realm];
+    if (realmVisit && !(state.flags && state.flags["realm-visit:" + realmVisit.id]) && !(state.flags && state.flags["realm-level-said:" + state.realm])) {
+      if (!state.flags) state.flags = {};
+      state.flags["realm-level-said:" + state.realm] = 1;
+      lines.push(realmVisit.pointer);
+    }
   }
   JH.clampVitals(state);
   return lines;
@@ -367,7 +373,8 @@ JH.advance = function (state, shortcut) {
   }
   state.realm += 1;
   var passage = (JH.REALM_PASSAGE && JH.REALM_PASSAGE[state.realm]) || "";
-  if (state.realm >= 1) passage += "镇北山道上多了一块境界碑，可以去看这一境想通的那一句。";
+  var visitNow = (JH.REALM_VISITS || [])[state.realm];
+  if (visitNow && visitNow.pointer) passage += visitNow.pointer;
   var sits = "今日还能坐 " + JH.drillsLeft(state) + "/" + JH.drillCap(state) + " 回。";
   if (state.realm === 1 && JH.itemQty(state, "token") < 1) JH.addItem(state, "token", 1);
   if (state.realm === 1) JH.addItem(state, "page", 1);
@@ -478,7 +485,43 @@ JH.placeName = function (state, id) {
 JH.placeDesc = function (state, id) {
   var p = placeOf(id || state.place);
   if (!p) return "";
-  return typeof p.desc === "function" ? p.desc(state) : p.desc;
+  var text = typeof p.desc === "function" ? p.desc(state) : p.desc;
+  var here = id || state.place;
+  (JH.REALM_VISITS || []).forEach(function (v) {
+    if (!v || v.place !== here || (state.realm | 0) < v.realm) return;
+    if (state.flags && state.flags["realm-visit:" + v.id]) return;
+    if (v.seen) text += v.seen;
+  });
+  return text;
+};
+
+JH.realmVisitById = function (id) {
+  var found = null;
+  (JH.REALM_VISITS || []).forEach(function (v) { if (v && v.id === id) found = v; });
+  return found;
+};
+
+JH.realmAct = function (state, id, choiceId) {
+  var visit = JH.realmVisitById(id);
+  if (!visit) return { ok: false, text: "这里没什么要做的。" };
+  if ((state.realm | 0) < visit.realm) return { ok: false, text: "这一境你还没到。" };
+  if (!state.flags) state.flags = {};
+  if (state.flags["realm-visit:" + id]) return { ok: false, text: visit.again || "你已经在这里站过。" };
+  var choice = (visit.choices || []).filter(function (c) { return c.id === choiceId; })[0];
+  if (!choice) return { ok: false, text: "你没有选。" };
+  state.flags["realm-visit:" + id] = 1;
+  var okRoll = true;
+  if (choice.check) {
+    var stat = state.attrs[choice.check.stat] || 0;
+    okRoll = stat + rand(6) >= choice.check.dc;
+  }
+  var effects = okRoll ? (choice.effects || {}) : (choice.fail || {});
+  var lines = JH.applyEffects(state, effects);
+  var spoken = okRoll ? choice.text : (choice.failText || choice.text);
+  if (choice.insight && okRoll) state.insight = JH.composeInsight(state, { label: choice.label, insight: choice.insight }, !!effects.deviation);
+  else if (!okRoll) state.insight = JH.composeInsight(state, null, true);
+  if (JH.pushNote) JH.pushNote(state, spoken, visit.place, "realm:" + id);
+  return { ok: true, text: spoken + (lines.length ? lines.join("") : "") };
 };
 
 JH.nearbyOf = function (state) {
@@ -486,6 +529,11 @@ JH.nearbyOf = function (state) {
   if (!p) return [];
   var list = typeof p.nearby === "function" ? p.nearby(state) : (p.nearby || []).slice();
   if (state.flags && state.flags["jade-kept"]) list = list.filter(function (n) { return n.id !== "jiangxian"; });
+  (JH.REALM_VISITS || []).forEach(function (v) {
+    if (!v || v.place !== state.place || (state.realm | 0) < v.realm) return;
+    var done = !!(state.flags && state.flags["realm-visit:" + v.id]);
+    list.push({ kind: "realm", id: v.id, name: v.name, tag: done ? "已看" : v.tag });
+  });
   if (state.time === 3 && p.night && !list.some(function (x) { return x.monster === p.night; })) {
     var m = JH.MONSTERS[p.night];
     list.push({ kind: "enemy", monster: p.night, name: m.name, tag: "夜行" });
@@ -955,6 +1003,7 @@ function eventReady(e, ctx) {
   if (e.joined && !ctx.sect) return false;
   if (e.when && ctx.moment && e.when.indexOf(ctx.moment) < 0) return false;
   if (e.minRealm != null && (ctx.realm || 0) < e.minRealm) return false;
+  if (e.maxRealm != null && (ctx.realm || 0) > e.maxRealm) return false;
   if ((ctx.recentEvents || []).indexOf(e.id) >= 0) return false;
   if (ctx.lastEvent && ctx.lastEvent === e.id) return false;
   var cd = e.cooldown || 4;

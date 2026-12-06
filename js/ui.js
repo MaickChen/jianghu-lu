@@ -118,6 +118,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
         : n.kind === "trial" ? "data-trial=\"" + n.id + "\""
         : n.kind === "join" ? "data-join=\"" + n.id + "\""
         : n.kind === "joinlist" ? "data-joinlist=\"1\""
+        : n.kind === "realm" ? "data-realm=\"" + n.id + "\""
         : "data-npc=\"" + n.id + "\"";
       return "<button class=\"row\" type=\"button\" " + attrs + "><span class=\"name\">" + esc(n.name) + "</span><span class=\"" + tagClass + "\">" + esc(tag) + "</span></button>";
     }).join("");
@@ -858,6 +859,30 @@ var JH = globalThis.JH || (globalThis.JH = {});
     return (npc && npc.task) || "lessons";
   }
 
+  function openRealm(id) {
+    var visit = JH.realmVisitById ? JH.realmVisitById(id) : null;
+    if (!visit) return;
+    var done = state.flags && state.flags["realm-visit:" + id];
+    var buttons = done
+      ? [{ id: "close", label: "告辞", primary: true }]
+      : (visit.choices || []).map(function (c, i) { return { id: c.id, label: c.label, primary: i === 0 }; });
+    if (!done) buttons.push({ id: "close", label: "先不看" });
+    showSheet({
+      kicker: visit.tag,
+      title: visit.name,
+      paragraphs: [done ? (visit.again || "你已经在这里站过。") : visit.lead],
+      buttons: buttons,
+      onAct: function (act) {
+        if (act === "close") { hideModal(); return; }
+        var res = JH.realmAct(state, id, act);
+        hideModal();
+        if (res && res.text) toast(res.text);
+        commit("practice");
+        renderAll();
+      }
+    });
+  }
+
   function showNpc(id) {
     var view = JH.npcView(state, id);
     var buttons = (view.actions || []).map(function (a, i) { return { id: a.id, label: a.label, primary: i === 0 }; });
@@ -1338,6 +1363,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
       }
       var fight = e.target.closest("[data-fight]");
       if (fight) { startFight(fight.dataset.fight, { quest: fight.dataset.quest || "" }); return; }
+      var realmBtn = e.target.closest("[data-realm]");
+      if (realmBtn) { openRealm(realmBtn.dataset.realm); return; }
       var siteBtn = e.target.closest("[data-site]");
       if (siteBtn) {
         var seen = JH.survey(state, siteBtn.dataset.site);

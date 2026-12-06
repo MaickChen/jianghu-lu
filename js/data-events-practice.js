@@ -555,7 +555,7 @@ JH.EVENTS = JH.EVENTS || [];
   });
 
   P({
-    id: "p-deeper", minRealm: 1, weight: 3, cooldown: 5,
+    id: "p-deeper", minRealm: 1, maxRealm: 1, weight: 4, cooldown: 5,
     title: "这一坐比入门深",
     text: ["你按以前的法子坐下，气却比入门时多走了一寸。", "那一寸停在脚底，不再只在胸口打转。", "顺着它沉下去，还是拉回原来的架子。"],
     choices: [
@@ -564,6 +564,63 @@ JH.EVENTS = JH.EVENTS || [];
       ]},
       { id: "old", label: "仍按入门的架子", insight: "架子还是旧的。新的那一寸气，你没有用。", outcomes: [
         O(100, ["你走完熟悉的一路。稳，可也没有新的。"], { potential: 3, prof: { fist: 2 } })
+      ]}
+    ]
+  });
+
+  P({
+    id: "p-ronghui", minRealm: 2, maxRealm: 2, weight: 5, cooldown: 4,
+    title: "两路气碰到一处",
+    text: ["你坐下以后，外家的筋骨和内里的气同时动了一下。", "入门时它们各练各的。小成时气只肯走到脚。", "这一坐，它们在肩里碰到了。"],
+    choices: [
+      { id: "let", label: "让它们碰上", insight: "融会不是把两路气捏成一路，是让它们自己碰上。", outcomes: [
+        O(100, ["你没有去拽。它们在肩里碰了一下，又分开，再碰上。收功时，出拳不用再分两次。"], { potential: 8, prof: { nei: 2 } })
+      ]},
+      { id: "split", label: "仍分开练", insight: "你把它们又拆开。融会这一坐，你没有用。", outcomes: [
+        O(100, ["你仍先练拳，再练气。稳，可肩里那一下碰没有留下。"], { potential: 3, prof: { fist: 2 } })
+      ]}
+    ]
+  });
+
+  P({
+    id: "p-dengtang", minRealm: 3, maxRealm: 3, weight: 5, cooldown: 4,
+    title: "拿错的那一口气",
+    text: ["你抄起手边的兵器走了一路，气忽然顿住。", "不是招错了。是这件东西不是你的。", "登堂以后，拿错会费掉整口气。"],
+    choices: [
+      { id: "back", label: "换回自己的", insight: "登堂认的是自己的兵器。拿错的那口气，不值得耗。", outcomes: [
+        O(100, ["你放下那件，换回手里惯用的。气一下顺了。"], { potential: 8, prof: { weapon: 3 } })
+      ]},
+      { id: "force", label: "把这件练完", insight: "硬练完也可以。气是自己散的。", outcomes: [
+        O(100, ["你把这一路练完。手是熟了，收功时气浅了一截。"], { potential: 4, hp: -6, prof: { weapon: 1 } })
+      ]}
+    ]
+  });
+
+  P({
+    id: "p-pojing", minRealm: 4, maxRealm: 4, weight: 5, cooldown: 4,
+    title: "意先走了半步",
+    text: ["你还没动，意已经走到了拳要去的地方。", "气在后面，不肯自己跑。", "破境这一坐，是等它跟上来，还是用蛮力推它。"],
+    choices: [
+      { id: "wait", label: "等气跟上来", insight: "意走到的地方，气才肯去。推它，它就逆。", outcomes: [
+        O(100, ["你等了一息。气自己走到意已经到的地方。这一坐比上一境静。"], { potential: 10, prof: { nei: 3 } })
+      ]},
+      { id: "push", label: "推它一把", check: { stat: "will", dc: 15 },
+        success: { text: ["你推得很轻，气跟着走了。险，可这一次没有逆。"], effects: { potential: 8, prof: { nei: 2 } } },
+        fail: { text: ["你推重了。气逆走，比入门时那一下更深，你不得不停坐。"], effects: { deviation: 3, hp: -14, potential: 2 } }
+      }
+    ]
+  });
+
+  P({
+    id: "p-zongshi", minRealm: 5, weight: 5, cooldown: 4,
+    title: "没有名字的一坐",
+    text: ["这一坐没有口诀。", "你这些年忍过的、让过的，自己排成了一件事。", "做完，或停在做到一半。都由你。"],
+    choices: [
+      { id: "finish", label: "坐到它自己停", insight: "宗师这一坐没有名字。它停的时候，你不必再加一句。", outcomes: [
+        O(100, ["你坐到气自己停住。没有人喊收功。你知道这一坐完了。"], { potential: 12, prof: { nei: 3 } })
+      ]},
+      { id: "half", label: "做到一半就起", insight: "停在一半也是你的事。没有人催。", outcomes: [
+        O(100, ["你起身。那件事还散着一半。路上不因此少一截。"], { potential: 4 })
       ]}
     ]
   });
