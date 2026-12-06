@@ -307,19 +307,53 @@ for (let i = 0; i < 40 && !(sawBacklash && sawClean); i++) {
 }
 assert(sawBacklash && sawClean, "both scroll outcomes");
 
-const seenIcons = new Set();
+function iconSrc(id) {
+  const icon = JH.itemIcon(id);
+  const m = icon.match(/^<img class="item-ico" alt="" src="(img\/items\/[a-z0-9-]+\.png)">$/);
+  assert(m && icon.indexOf("<svg") < 0, "icon " + id + " " + icon);
+  if (!m) return "";
+  assert(fs.existsSync(path.join(root, m[1])), "icon file " + id + " " + m[1]);
+  return m[1];
+}
+const sharedIcons = [
+  [["staff-wood", "staff-bamboo"], "img/items/staff-common.png"],
+  [["staff-wolf"], "img/items/staff-mid.png"],
+  [["sword-qing", "sword-jin"], "img/items/sword-common.png"],
+  [["sword-chen", "sword-hunt", "sword-steel"], "img/items/sword-mid.png"],
+  [["sword-soft"], "img/items/soft-common.png"],
+  [["sword-soft2"], "img/items/soft-mid.png"],
+  [["blade-iron", "blade-fire"], "img/items/blade-common.png"],
+  [["blade-hou", "blade-duan"], "img/items/blade-mid.png"],
+  [["gloves-palm", "gloves-poison"], "img/items/fist-common.png"],
+  [["gloves-lock", "gloves-push"], "img/items/fist-mid.png"],
+  [["needle-fine"], "img/items/needle-common.png"],
+  [["needle-box"], "img/items/needle-mid.png"],
+  [["rope"], "img/items/rope-common.png"],
+  [["rope-cold"], "img/items/rope-mid.png"],
+  [["xiao-bi"], "img/items/music-common.png"],
+  [["xiao-dong"], "img/items/music-mid.png"],
+  [["sword-zhen"], "img/items/sword-zhen.png"],
+  [["sword-jiuxuan"], "img/items/sword-jiuxuan.png"]
+];
+const sharedIds = new Set();
+sharedIcons.forEach(([ids, src]) => {
+  ids.forEach((id) => {
+    sharedIds.add(id);
+    assert(iconSrc(id) === src, "shared icon " + id);
+  });
+});
 Object.keys(JH.ITEMS).forEach((id) => {
   const item = JH.ITEMS[id];
-  const icon = JH.itemIcon(id);
   const line = JH.itemUseLine(item);
-  assert(icon.indexOf("<svg") === 0 && icon.indexOf(id) === -1, "icon " + id);
-  assert(!seenIcons.has(icon), "dup icon " + id);
-  seenIcons.add(icon);
+  if (!sharedIds.has(id)) assert(iconSrc(id) === "img/items/" + id + ".png", "own icon " + id);
   assert(line && line.length >= 6 && line.length <= 80, "use line " + id + " " + line.length);
   if (item.kind === "weapon") assert(line.indexOf("攻击") >= 0 && line.indexOf("七折") >= 0, "weapon line " + id);
   if (item.kind === "armor") assert(line.indexOf("防御") >= 0, "armor line " + id);
 });
-assert(JH.itemIcon("missing").indexOf("<svg") === 0, "fallback icon");
+assert(iconSrc("missing") === "img/items/yao.png", "fallback icon");
+assert(iconSrc("sword-qing") !== iconSrc("sword-chen"), "sword tiers differ");
+assert(iconSrc("sword-zhen") !== iconSrc("sword-jiuxuan") && iconSrc("sword-zhen") !== iconSrc("sword-qing"), "named swords stay apart");
+assert(iconSrc("silk") !== iconSrc("silk-cold") && iconSrc("liao") !== iconSrc("xiang"), "silk and powder stay apart from incense");
 
 const lines = new Set();
 JH.SECT_ORDER.forEach((id) => {
@@ -722,6 +756,28 @@ Object.keys(JH.PLACES).forEach((id) => {
   const m = html.match(/src="([^"]+)"/);
   assert(m && fs.existsSync(path.join(root, m[1])) && html.indexOf("<svg") < 0, "painted place " + id);
 });
+
+Object.keys(JH.MONSTERS).forEach((id) => {
+  const html = JH.foeArt(id);
+  const m = html.match(/src="(img\/foes\/[a-z0-9-]+\.png)"/);
+  assert(m && fs.existsSync(path.join(root, m[1])) && html.indexOf("wolf.jpg") < 0 && html.indexOf("<svg") < 0, "foe art " + id);
+});
+assert(JH.foeArt("wolf") === JH.foeArt("hungry-wolf") && JH.foeArt("wolf") === JH.foeArt("waste-wolf"), "wolves share one picture");
+assert(JH.foeArt("bandit") === JH.foeArt("green-blade") && JH.foeArt("bandit") === JH.foeArt("rider"), "blade roads share");
+assert(JH.foeArt("deserter") === JH.foeArt("guard") && JH.foeArt("captain") !== JH.foeArt("guard"), "soldiers share, the captain does not");
+assert(JH.foeArt("wolf") !== JH.foeArt("tiger") && JH.foeArt("dog") !== JH.foeArt("wolf"), "beasts stay distinct");
+["liushuang", "jiangxian", "guqingheng", "xuanzheng", "helianshuo", "hanli", "huichen", "suqingluo", "luchenzhou", "jingci", "yanzhao", "mingshu", "yaopu", "smith", "inn", "rumor", "veteran", "herb", "merchant", "keeper", "gatekeeper"].forEach((id) => {
+  const html = JH.npcArt(id, {});
+  const m = html.match(/src="(img\/people\/[a-z0-9-]+\.png)"/);
+  assert(m && fs.existsSync(path.join(root, m[1])) && html.indexOf("<svg") < 0, "portrait " + id);
+});
+JH.SECT_ORDER.forEach((id) => {
+  const html = JH.npcArt("master", { sect: id });
+  const m = html.match(/src="(img\/people\/master-[a-z]+\.png)"/);
+  assert(m && fs.existsSync(path.join(root, m[1])), "master portrait " + id);
+});
+assert(JH.npcArt("smith", {}).indexOf('src="img/places/smith.jpg"') >= 0 && JH.npcArt("yaopu", {}).indexOf('src="img/places/clinic.jpg"') >= 0, "shop portraits stand in the room");
+assert(JH.npcArt("liushuang", {}).indexOf("place-art") < 0, "story portraits have no room frame");
 
 console.log(JSON.stringify({
   places: Object.keys(JH.PLACES).length,
