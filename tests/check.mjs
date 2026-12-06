@@ -712,7 +712,8 @@ assert(JH.stageOf(0) === 1 && JH.stageOf(1) === 2 && JH.stageOf(2) === 3, "early
 assert(JH.stageOf(3) === 4 && JH.stageOf(4) === 5 && JH.stageOf(5) === 6, "later realms are their own looks");
 ["登堂", "破境", "宗师"].forEach((name) => {
   const stage = JH.STAGES.find((s) => s.name === name);
-  assert(stage && stage.img === "img/stage-3.jpg", name + " reuses the third portrait");
+  assert(stage && stage.img === "img/stage-" + stage.id + ".jpg", name + " has its own portrait");
+  assert(stage && stage.img !== "img/stage-3.jpg", name + " must not reuse 融会");
   assert(stage && fs.existsSync(path.join(root, stage.img)), name + " portrait file");
 });
 
