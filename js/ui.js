@@ -123,20 +123,19 @@ var JH = globalThis.JH || (globalThis.JH = {});
       return "<button class=\"row\" type=\"button\" " + attrs + "><span class=\"name\">" + esc(n.name) + "</span><span class=\"" + tagClass + "\">" + esc(tag) + "</span></button>";
     }).join("");
     var threads = JH.threadEntries ? JH.threadEntries(state) : [];
-    var threadHtml = threads.length
-      ? threads.map(function (th) {
-        return "<div class=\"thread\" data-thread=\"" + esc(th.id) + "\"><div class=\"n\">" + esc(th.name) + "</div><div class=\"t\">" + esc(th.wait) + "</div></div>";
-      }).join("")
-      : "<p class=\"hint\">没有。路上的人各过各的，你也可以只是路过。</p>";
+    var threadHtml = threads.map(function (th) {
+      return "<div class=\"thread\" data-thread=\"" + esc(th.id) + "\"><div class=\"n\">" + esc(th.name) + "</div><div class=\"t\">" + esc(th.wait) + "</div></div>";
+    }).join("");
     var sectLine = JH.sectErrandLine ? JH.sectErrandLine(state) : "";
+    var involved = (threads.length || sectLine)
+      ? "<div class=\"section-label\" id=\"threads-label\">你卷进了谁的事</div>" + threadHtml +
+        (sectLine ? "<p class=\"hint\" id=\"sect-errand\">" + esc(sectLine) + "</p>" : "")
+      : "";
     var notes = JH.notesHere ? JH.notesHere(state) : [];
     var logs = notes.map(function (n) { return "<p>" + esc(n.text) + "</p>"; }).join("");
+    var danger = (p.danger || 0) > state.realm ? "<p class=\"hint\">以你现在的境界，这里会很疼。</p>" : "";
     $("screen-world").innerHTML =
-      "<div class=\"scene\">" + (JH.placeArt ? JH.placeArt(state.place) : "") + "<p>" + esc(JH.placeDesc(state)) + "</p>" +
-      "<div class=\"rec-line\">推荐境界 · " + esc(p.rec || "入门") + " · " + esc(JH.TIME_NAMES[state.time]) + ((p.danger || 0) > state.realm ? " · 以你现在的境界，这里会很疼" : "") + "</div>" +
-      "<div class=\"section-label\" id=\"threads-label\">你卷进了谁的事</div>" + threadHtml +
-      (sectLine ? "<p class=\"hint\" id=\"sect-errand\">门里的事 · " + esc(sectLine) + "</p>" : "") +
-      "</div>" +
+      "<div class=\"scene\">" + (JH.placeArt ? JH.placeArt(state.place) : "") + "<p>" + esc(JH.placeDesc(state)) + "</p>" + danger + involved + "</div>" +
       "<div class=\"section-label\">可 去</div><div class=\"exits\">" + exits + "</div>" +
       "<div class=\"section-label\">附 近</div><div class=\"list\">" + rows + "</div>" +
       (logs ? "<div class=\"section-label\">近 况</div><div class=\"log-mini\">" + logs + "</div>" : "");
@@ -214,13 +213,10 @@ var JH = globalThis.JH || (globalThis.JH = {});
   function renderSect() {
     if (!state.sect || !JH.SECTS[state.sect]) {
       $("screen-sect").innerHTML =
-        "<div class=\"who\" style=\"text-align:left\"><p>尚未拜师。拳脚、兵器、轻功、内功都可以在这里空练。</p></div>" +
-        "<div class=\"nums\"><span>拳脚 " + state.prof.fist + "</span><span>兵器 " + state.prof.weapon + "</span><span>轻功 " + state.prof.qing + "</span><span>内功 " + state.prof.nei + "</span></div>" +
+        "<div class=\"who\" style=\"text-align:left\"><p>尚未拜师。可以在这里空练。</p></div>" +
         drillMarkup("演练") +
-        "<p class=\"hint\">空练长的是基本功和潜能，不传门派绝学。先站桩，再出拳。</p>" +
         (state.insight ? "<p class=\"prose\" id=\"insight\">今日所悟 · " + esc(state.insight) + "</p>" : "") +
-        "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-joinlist\">查看拜师门槛</button></div>" +
-        "<p class=\"hint\">镇北山道上可以一扇门一扇门地去看。不够格，就只是被回绝。</p>";
+        "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-joinlist\">查看拜师门槛</button></div>";
       return;
     }
     var sect = JH.SECTS[state.sect];
@@ -257,11 +253,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
       "<div class=\"who\" style=\"text-align:left\"><h2>" + esc(sect.name) + "</h2><p>师父 " + esc(sect.master) + " · " + esc(sect.riskNote) + "</p></div>" +
       "<div class=\"nums\"><span>声望 " + state.rep + "</span><span>贡献 " + state.contrib + "</span><span>潜能 " + state.potential + "</span></div>" +
       drillMarkup(sect.practice) +
-      "<p class=\"hint\">" + esc(sect.practiceHint) + "</p>" +
-      (JH.sectStyle(state) ? "<p class=\"hint\">门风 · " + esc(JH.sectStyle(state).name) + " · " + esc(JH.sectStyle(state).blurb) + "</p>" : "") +
-      (JH.SECT_WAY && JH.SECT_WAY[state.sect] ? "<p class=\"hint\">门规 · " + esc(JH.SECT_WAY[state.sect].rule) + "</p>" : "") +
       (state.insight ? "<p class=\"prose\" id=\"insight\">今日所悟 · " + esc(state.insight) + "</p>" : "") +
-      "<p class=\"prose\" style=\"margin-top:8px\">" + esc(sect.intro) + "</p>" + path +
+      path +
       "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-advance\"" + advDisabled + ">进阶" + (info.next ? " · " + esc(info.next) : "") + "</button></div>" +
       (info.shortcut ? "<div class=\"btn-row\"><button class=\"btn btn-cinnabar\" type=\"button\" id=\"btn-shortcut\">以邪物跳阶</button></div><p class=\"hint\">用邪血晶可少两级门槛，但会种下心魔。</p>" : "") +
       "<p class=\"hint\">" + esc(advHint) + "</p>" +
@@ -630,7 +623,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var left = JH.drillsLeft(state);
     var cap = JH.drillCap(state);
     var word = gate.ok ? label : (((state.drills | 0) >= cap) ? "气尽" : "内力不足");
-    var why = gate.ok ? "打赢一场，或去客栈住店、喝热汤，今日的坐数会回来。" : gate.text;
+    var why = gate.ok ? "" : gate.text;
     var extra = "";
     if (state.yangqi) extra += "养气丹还垫着今日这一坐。";
     if ((state.peiyuan | 0) > 0) extra += "培元已入骨，每日多 " + (state.peiyuan | 0) + " 坐。";
