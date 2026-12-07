@@ -801,4 +801,96 @@ JH.EVENTS = JH.EVENTS || [];
       ]}
     ]
   });
+
+  L({
+    id: "l-hx-flip", once: true, needFlag: "hx-hands-off", unlessFlag: "hx-end", when: ["travel"], placeTags: ["ruin", "forest"], weight: 8, cooldown: 1,
+    title: "破庙的包不在了",
+    text: ["你再经过破庙，蒲团还在，灰包不在。", "慧尘蹲在门槛外，棍子丢在一边。", "你说过不碰。这一次，包被人翻走了。"],
+    choices: [
+      { id: "late", label: "还是不插手", outcomes: [O(100, ["你没有再接。", "小和尚离开了破庙。清微那边后来只说：有东西丢了。"], { flag: { k: "hx-flip-now", v: 1 } })] },
+      { id: "ask", label: "问包去了哪", outcomes: [O(100, ["他说夜里有人来过，他不敢追。", "你再回头，人已经离开破庙。清微那边后来只说：有东西丢了。"], { flag: { k: "hx-flip-now", v: 1 } })] }
+    ]
+  });
+
+  L({
+    id: "l-jx-found", once: true, needFlag: "jx-hands-off", unlessFlag: "jx-end", when: ["town"], weight: 8, cooldown: 1,
+    title: "管事找到人了",
+    text: ["裴衡站在茶棚台阶下，名册摊开。", "江小闲低着头，鞋上的泥还没干。", "你说过这是他的事。管事没有再问你。"],
+    choices: [
+      { id: "watch", label: "看着他们走", outcomes: [O(100, ["裴衡把人带走了。", "台阶空了。你没有伸手。"], { flag: { k: "jx-found-now", v: 1 } })] },
+      { id: "late", label: "现在才想拦", outcomes: [O(100, ["你开口晚了。", "人还是被接走。茶棚只剩一句：不管的人不管到底。"], { flag: { k: "jx-found-now", v: 1 } })] }
+    ]
+  });
+
+  L({
+    id: "l-gq-break", once: true, needFlag: "gq-hands-off", unlessFlag: "gq-end", when: ["town", "talk"], weight: 7, cooldown: 1,
+    title: "崖上断了穗",
+    text: ["茶棚有人说剑岳崖上打完了。", "没人做见证。剑穗断在石缝里。", "顾清衡不在原来的地方。"],
+    choices: [
+      { id: "hear", label: "听完", outcomes: [O(100, ["你听完了。", "这是你不当见证的下场：人离开一阵，茶棚改了口。"], { flag: { k: "gq-break-now", v: 1 } })] }
+    ]
+  });
+
+  L({
+    id: "l-lu-leave", once: true, needFlag: "lu-hands-off", unlessFlag: "lu-end", when: ["travel"], placeTags: ["forest", "deepwood"], weight: 7, cooldown: 1,
+    title: "树根上没有人",
+    text: ["苍莽林那棵树根空了。", "有人说等的人没来，他自己也不等了。", "你说过不去找。"],
+    choices: [
+      { id: "nod", label: "知道了", outcomes: [O(100, ["你没有再去追。", "陆沉舟离开了原来的地方。"], { flag: { k: "lu-leave-now", v: 1 } })] }
+    ]
+  });
+
+  L({
+    id: "l-yan-dark", once: true, thread: "yanzhao", minBeat: 1, needFlag: "yan-hands-off", unlessFlag: "yan-end", when: ["travel"], placeTags: ["forbid"], weight: 8, cooldown: 1,
+    title: "夜炉被扑过",
+    text: ["禁地外围的火光比昨天矮。", "石外没有炎昭，也没有明姝。", "暗号停在半路。这一夜不是你能再送一次的。"],
+    choices: [
+      { id: "look", label: "看一眼空地", outcomes: [O(100, ["地上有被踩灭的灰。", "茶棚后来会说：南边那点火没了。"], { flag: { k: "yan-dark-now", v: 1 } })] }
+    ]
+  });
+
+  L({
+    id: "l-suo-night", once: true, needFlag: "suo-both", unlessFlag: "suo-night-done", when: ["rest", "travel"], weight: 8, cooldown: 1,
+    title: "夜里的苦味",
+    text: ["你两边都点过的头，在夜里回来了。", "袖口有一点甜，入口是苦的。", "人没有留下名字。毒不重，解得掉。"],
+    choices: [
+      { id: "spit", label: "把苦味逼出去", outcomes: [O(100, ["你把那一口逼了出来。", "人已经走了。两边都还记着你。"], { poison: 1, flag: { k: "suo-night-done", v: 1 } })] }
+    ]
+  });
+
+  L({
+    id: "l-zhou-again", once: true, needFlag: "named-spare:zhou", when: ["travel"], placeTags: ["slope", "road"], weight: 6, cooldown: 1,
+    title: "槐根下的人",
+    text: ["北坡下有个人坐着磨刀，刀是缺口的，却没有横在路上。", "断刀周看见你，只点了一下头。", "官道上不再有他挡路。"],
+    choices: [
+      { id: "nod", label: "点头过去", outcomes: [O(100, ["他没有再拦你。", "缺口还在，人已经不靠这口刀吃饭。"], { flag: { k: "named-reunion:zhou", v: 1 } })] }
+    ]
+  });
+
+  L({
+    id: "l-chen-again", once: true, needFlag: "named-spare:chen", when: ["travel"], placeTags: ["forest"], weight: 6, cooldown: 1,
+    title: "林边留下的药",
+    text: ["黑风林边的树下没有人，有一小包药草压在石上。", "药囊陈不在。药还在。", "这是他走之前留下的。"],
+    choices: [
+      { id: "take", label: "收下这包药", outcomes: [O(100, ["你把药草收了。", "林边的人不会再回来应战。"], { items: [{ id: "cao", n: 1 }], flag: { k: "named-reunion:chen", v: 1 } })] }
+    ]
+  });
+
+  L({
+    id: "l-qiao-again", once: true, needFlag: "named-spare:qiao", when: ["travel"], placeTags: ["road"], weight: 5, cooldown: 1,
+    title: "碑还在，柴不在",
+    text: ["镇北的碑还立着。扁担和柴都不在。", "有人说石樵把柴挑走了，不再在碑前等过路的。", "碑上的话还是要自己站。"],
+    choices: [
+      { id: "read", label: "看一眼碑", outcomes: [O(100, ["碑还是那块碑。", "砍柴的人不在道上了。"], { flag: { k: "named-reunion:qiao", v: 1 } })] }
+    ]
+  });
+
+  L({
+    id: "l-he-again", once: true, needFlag: "named-spare:he", when: ["travel"], placeTags: ["slope"], weight: 6, cooldown: 1,
+    title: "剑穗不在坡上",
+    text: ["北坡的风还在，阿禾的剑穗不在。", "有人看见他往东去了，不再跟过路的比剑。", "坡还是坡。"],
+    choices: [
+      { id: "go", label: "继续赶路", outcomes: [O(100, ["你没有再找那个人。", "茶棚会说他收了剑穗。"], { flag: { k: "named-reunion:he", v: 1 } })] }
+    ]
+  });
 })();

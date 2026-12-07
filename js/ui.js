@@ -978,9 +978,52 @@ var JH = globalThis.JH || (globalThis.JH = {});
     return (npc && npc.task) || "lessons";
   }
 
+  function foeBust(id) {
+    var html = JH.foeArt ? JH.foeArt(id) : "";
+    if (!html) return "";
+    return "<div class=\"npc-bust-wrap\">" + html.replace("<img ", "<img class=\"npc-bust\" ") + "</div>";
+  }
+
   function openNamed(id) {
     var m = JH.MONSTERS[id];
     if (!m) return;
+    var view = JH.namedView ? JH.namedView(state, id) : null;
+    if (view) {
+      var buttons = (view.actions || []).map(function (a, i) { return { id: a.id, label: a.label, primary: i === 0 }; });
+      if (!view.noFight) buttons.push({ id: "fight", label: "动手" });
+      if (!view.noSpare) buttons.push({ id: "spare", label: "放过" });
+      buttons.push({ id: "close", label: "先不惹" });
+      showSheet({
+        art: foeBust(id),
+        kicker: "过客",
+        title: view.title || m.name,
+        paragraphs: [view.text],
+        buttons: buttons,
+        onAct: function (act) {
+          if (act === "close") { hideModal(); return; }
+          if (act === "spare") {
+            var spared = JH.spareFoe(state, id);
+            hideModal();
+            toast(spared.text);
+            commit("presence");
+            renderAll();
+            return;
+          }
+          if (act === "fight") {
+            hideModal();
+            startFight(id, { force: true });
+            return;
+          }
+          var res = JH.personAct ? JH.personAct(state, id, act) : null;
+          hideModal();
+          if (res && res.text) toast(res.text);
+          commit("presence");
+          renderAll();
+          if (res && res.fight) startFight(res.fight, { force: true });
+        }
+      });
+      return;
+    }
     showSheet({
       kicker: "过客",
       title: m.name,
@@ -1074,6 +1117,13 @@ var JH = globalThis.JH || (globalThis.JH = {});
         else if (act.indexOf("turnin") === 0) res = JH.turnIn(state, taskActId(act, npc));
         else if (JH.personAct) res = JH.personAct(state, id, act);
         hideModal();
+        if (res && res.fight) {
+          if (res.text) toast(res.text);
+          commit("presence");
+          renderAll();
+          startFight(res.fight, { force: true });
+          return;
+        }
         if (res) toast(res.text);
         commit(act === "buy" ? "inventory" : "presence");
         renderAll();

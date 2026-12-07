@@ -709,6 +709,7 @@ JH.spareFoe = function (state, monsterId) {
   }
   var text = m.spare || (m.name + "看了你一眼，自己走了。今日不会再拦你。");
   if (JH.pushNote) JH.pushNote(state, "你放过了" + m.name + "。今日他不会再应战。", state.place, m.id, true);
+  if (JH.onNamedResolved) JH.onNamedResolved(state, monsterId, "spare");
   JH.pushLog(state, text);
   return { ok: true, text: text };
 };
@@ -738,6 +739,7 @@ JH.nearbyOf = function (state) {
     n.tag = status === "day" || human ? "人已走开" : "踪迹已冷";
     n.cooled = status;
   });
+  if (JH.storyAdjust) list = JH.storyAdjust(state, list);
   return list;
 };
 
@@ -759,6 +761,9 @@ JH.doorStance = function (state, sectId) {
   });
   if (flags["bar:" + sectId]) consider("feud");
   if (flags["bar-hard:" + sectId]) consider("deadly");
+  if (!best && flags["door-snub:" + sectId]) {
+    return { block: true, level: "grudge", line: "门口的人刁难你。这扇门今天不为你开。" };
+  }
   if (!best) return null;
   var copy = {
     deadly: { block: true, level: "deadly", line: "以你现在的门派，这里会很疼。" },
@@ -800,6 +805,7 @@ JH.gateBlurb = function (state, id) {
     if (stance && stance.line) tail = stance.line + tail;
   }
   var text = state.sect === id ? sect.gateDesc : String(sect.gateDesc).split("师父").join("守门人");
+  if (JH.gateExtra) text += JH.gateExtra(state, id);
   return text + tail;
 };
 
@@ -1141,7 +1147,7 @@ JH.brew = function (state) {
 
 function rumorPair(brief, text) { return { brief: brief, text: text }; }
 
-function rumorLines(state) {
+function errandRumor(state) {
   var stone = state.tasks && state.tasks.inscription;
   var border = state.tasks && state.tasks.border;
   if (stone && stone.status === "active") {
@@ -1156,9 +1162,23 @@ function rumorLines(state) {
   if (border && border.status === "active") {
     return rumorPair("茶棚都在说废壑：旧甲还在壑底。", "茶客把声音压得很低：「雁门荒原东北裂着一道废壑，旧甲就在壑底。师父要的是你亲眼去看，甲片可以留给镇上的铁匠。」");
   }
-  if (state.sect && state.tasks && state.tasks.lessons && state.tasks.lessons.status === "done") {
+  if (state.sect && state.tasks && state.tasks.lessons && state.tasks.lessons.status === "done" && !(border && (border.status === "active" || border.status === "done"))) {
     return rumorPair("功课做完了。师父要你去荒原东北的废壑看一眼旧甲。", "「你这功课做得差不多了吧。」茶客用下巴往北一指：「荒原东北的废壑里埋着边关的旧甲。回山门问师父，他正等你领这件差事。」");
   }
+  return null;
+}
+
+function rumorLines(state) {
+  var stories = JH.storyRumors ? JH.storyRumors(state) : [];
+  if (stories && stories.length) {
+    var poolStory = stories.slice();
+    var errand = errandRumor(state);
+    if (errand) poolStory.push(errand);
+    var si = Math.abs(((state.day | 0) * 3 + (state.time | 0) + ((state.wins | 0) % 5))) % poolStory.length;
+    return poolStory[si];
+  }
+  var errandOnly = errandRumor(state);
+  if (errandOnly) return errandOnly;
   var pool = [];
   if (state.kills && state.kills.zhou) pool.push(rumorPair("茶棚说断刀周今天收了刀。", "茶客压低声音：「断刀周被人打退了。今天他不挡官道。刀还在，人先养着。」"));
   else if (state.flags && state.flags["spared:zhou"]) pool.push(rumorPair("有人看见断刀周被让过路。", "茶客说：「官道上那个断刀的，今天有人没跟他打。刀还在，人自己走了。」"));
@@ -1755,6 +1775,7 @@ JH.applyEffects = function (state, effects, battle) {
     go = effects.go;
     JH.pushLog(state, "你到了" + JH.placeName(state) + "。");
   }
+  if (JH.storySettle) JH.storySettle(state);
   JH.clampVitals(state);
   var defeated = state.hp <= 0;
   if (defeated) state.hp = 0;
@@ -2406,6 +2427,7 @@ JH.finishVictory = function (state, battle) {
   if (foeMeta && (foeMeta.tags || []).indexOf("named") >= 0 && JH.pushNote) {
     JH.pushNote(state, "你打退了" + foeMeta.name + "。今日他不会再应战。", state.place, foeMeta.id, true);
   }
+  if (JH.onNamedResolved) JH.onNamedResolved(state, battle.monsterId, "kill");
   JH.markFoeFought(state, battle.monsterId, true);
   lines = lines.concat(levelLines);
   if (state.pendingTrial && JH.JOIN[state.pendingTrial] && JH.JOIN[state.pendingTrial].trial === battle.monsterId) {
@@ -2515,20 +2537,26 @@ JH.npcView = function (state, id) {
   if (npc.role === "rumor") {
     var rumorActs = [];
     var rumorLead = JH.rumorText(state);
-    if (state.flags && state.flags["huichen-bundle"] && !state.flags["huichen-delivered"]) {
+    if (JH.rumorActs) rumorActs = rumorActs.concat(JH.rumorActs(state));
+    if (state.flags && state.flags["huichen-bundle"] && !state.flags["huichen-delivered"] && !state.flags["hx-carry"]) {
       rumorActs.push({ id: "deliver-bundle", label: "替慧尘放下这包" });
     }
     if (state.flags && state.flags["letter-carried"] && !state.flags["letter-hooked"]) {
       rumorLead += "柜上还压着你交来的那封没头的信。";
       rumorActs.push({ id: "leave-letter", label: "让他把没头的信收下" });
     }
-    if (JH.threadEntries) {
+    var storyOn = JH.storyRumors && JH.storyRumors(state).length;
+    if (!storyOn && JH.threadEntries) {
       var hooked = JH.threadEntries(state)[0];
       if (hooked) rumorLead += "他随口说起你卷进的事：「" + hooked.name + "那边，你自己有数就行。我这里只是听闻。」";
     }
     return { title: "茶棚传闻", text: rumorLead, actions: rumorActs };
   }
   if (id === "veteran") {
+    if (JH.veteranView) {
+      var veteranStory = JH.veteranView(state);
+      if (veteranStory) return veteranStory;
+    }
     var stoneSeen = state.tasks && state.tasks.inscription;
     var borderSeen = state.tasks && state.tasks.border;
     var sawPlate = !!(state.flags && state.flags["site:ravine-plate"]);
@@ -2638,6 +2666,10 @@ JH.npcView = function (state, id) {
     }
   }
   actionsm.push({ id: "heal", label: "请师父看伤" });
+  if (JH.masterAside) {
+    var aside = JH.masterAside(state);
+    if (aside) textm += aside;
+  }
   return { title: "师父·" + sect.master, text: textm, actions: actionsm, task: "lessons" };
 };
 
