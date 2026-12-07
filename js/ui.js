@@ -1016,10 +1016,16 @@ var JH = globalThis.JH || (globalThis.JH = {});
           }
           var res = JH.personAct ? JH.personAct(state, id, act) : null;
           hideModal();
+          if (res && res.fight && JH.foeStatus && JH.foeStatus(state, res.fight)) {
+            toast(JH.foeAwayText(state, res.fight));
+            commit("presence");
+            renderAll();
+            return;
+          }
           if (res && res.text) toast(res.text);
           commit("presence");
           renderAll();
-          if (res && res.fight) startFight(res.fight, { force: true });
+          if (res && res.fight) startFight(res.fight);
         }
       });
       return;
@@ -1118,10 +1124,16 @@ var JH = globalThis.JH || (globalThis.JH = {});
         else if (JH.personAct) res = JH.personAct(state, id, act);
         hideModal();
         if (res && res.fight) {
+          if (JH.foeStatus && JH.foeStatus(state, res.fight)) {
+            toast(JH.foeAwayText(state, res.fight));
+            commit("presence");
+            renderAll();
+            return;
+          }
           if (res.text) toast(res.text);
           commit("presence");
           renderAll();
-          startFight(res.fight, { force: true });
+          startFight(res.fight);
           return;
         }
         if (res) toast(res.text);

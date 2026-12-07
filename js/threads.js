@@ -242,23 +242,35 @@ JH.qualifiedForLu = function (state) {
   return false;
 };
 
+function settleOath(state) {
+  if (!state.tasks || !state.tasks.oath || state.tasks.oath.status !== "active") return "";
+  if (!JH.taskReady || !JH.taskReady(state, "oath") || !JH.turnIn) return "";
+  var res = JH.turnIn(state, "oath");
+  if (state.flags) delete state.flags.justTurned;
+  return res && res.ok && res.text ? res.text : "";
+}
+
 function finishHs(state, kind, note) {
-  if (fl(state, "hs-end")) return;
+  if (fl(state, "hs-end")) return "";
   put(state, "hs-end", kind);
   if (kind !== "righteous") put(state, "hs-han-gone", kind);
   else put(state, "hs-han-gone", "left");
   if (kind === "greed" || kind === "villain") put(state, "hs-vet-gone", 1);
   closeAt(state, "helianshuo", Math.max(JH.threadBeat(state, "helianshuo"), 3), note, "town");
   if (kind === "villain" || kind === "greed") dirt(state);
+  return settleOath(state);
 }
 
 function tryHsRighteous(state) {
   if (fl(state, "hs-end")) return false;
   if (fl(state, "hs-wine-stand") && fl(state, "hs-han") && fl(state, "hs-relic") && !fl(state, "hs-relic-stolen")) {
-    finishHs(state, "righteous", "赫连朔还活着，走了边关，不在附近了。韩砺留下一句：马还是他的马。");
-    return true;
+    return { extra: finishHs(state, "righteous", "赫连朔还活着，走了边关，不在附近了。韩砺留下一句：马还是他的马。") || "" };
   }
   return false;
+}
+
+function said(text, extra) {
+  return extra ? text + extra : text;
 }
 
 function finishJx(state, kind, note) {
@@ -393,8 +405,8 @@ var ACTS = {
   },
   "hs-hands-again": function (state) {
     put(state, "hs-hands-off", 1);
-    finishHs(state, "evade", "北边那人没了。话送到一半，人自己消失。");
-    return { ok: true, text: "你还是不插手。赫连朔没有再留。茶棚后来只说：北边那人没了。" };
+    var extra = finishHs(state, "evade", "北边那人没了。话送到一半，人自己消失。");
+    return { ok: true, text: said("你还是不插手。赫连朔没有再留。茶棚后来只说：北边那人没了。", extra) };
   },
   "hs-half-off": function (state) {
     put(state, "hs-hands-off", 1);
@@ -403,14 +415,15 @@ var ACTS = {
   },
   "hs-summon-stand": function (state) {
     put(state, "hs-wine-stand", 1);
-    if (tryHsRighteous(state)) return { ok: true, text: "你没有落井。两边的话和残件都在，他选自己走边关，人还活着，不在附近了。" };
+    var stood = tryHsRighteous(state);
+    if (stood) return { ok: true, text: said("你没有落井。两边的话和残件都在，他选自己走边关，人还活着，不在附近了。", stood.extra) };
     openBeat(state, "helianshuo", Math.max(JH.threadBeat(state, "helianshuo"), 3), "你在他面前没有落井。话还没齐。", "waste");
     return { ok: true, text: "你站着，没有落井。韩砺的实话和旗杆下的残件还没齐的话，去补上，他才走得成。" };
   },
   "hs-summon-walk": function (state) {
     put(state, "hs-wine-skip", 1);
-    finishHs(state, "evade", "北边那人没了。酒局你没有到，人被传来传去，自己消失了。");
-    return { ok: true, text: "你走开了。酒局没有你。他后来也没再出现在附近。" };
+    var extra = finishHs(state, "evade", "北边那人没了。酒局你没有到，人被传来传去，自己消失了。");
+    return { ok: true, text: said("你走开了。酒局没有你。他后来也没再出现在附近。", extra) };
   },
   "hs-fight": function (state) {
     return { ok: true, text: "赫连朔拔刀。这一架是你自己换来的。", fight: "hs-hate" };
@@ -419,7 +432,8 @@ var ACTS = {
     put(state, "hs-han", 1);
     delete state.flags["hs-hands-off"];
     openBeat(state, "helianshuo", 3, "韩砺知道伤兵还活着。", "waste");
-    if (tryHsRighteous(state)) return { ok: true, text: "你如实说了。酒桌上你也没落井，残件还在旗杆下。他走了边关，人还活着。" };
+    var told = tryHsRighteous(state);
+    if (told) return { ok: true, text: said("你如实说了。酒桌上你也没落井，残件还在旗杆下。他走了边关，人还活着。", told.extra) };
     return { ok: true, text: "韩砺听完，勒紧了缰。「伤兵还在，我就知道他还活着。酒桌若要评他，别替他选。」" };
   },
   "hs-han-back": function (state) {
@@ -431,8 +445,8 @@ var ACTS = {
   "hs-han-sell": function (state) {
     put(state, "hs-han-sold", 1);
     pay(state, 28);
-    finishHs(state, "villain", "韩砺被你说动，去卖了赫连朔。官差来过。赫连朔记恨。");
-    return { ok: true, text: "你把人说动了。铜钱是热的。韩砺去报了信，荒原上不再有他。赫连朔不会再让你。" };
+    var extra = finishHs(state, "villain", "韩砺被你说动，去卖了赫连朔。官差来过。赫连朔记恨。");
+    return { ok: true, text: said("你把人说动了。铜钱是热的。韩砺去报了信，荒原上不再有他。赫连朔不会再让你。", extra) };
   },
   "hs-han-shield": function (state) {
     put(state, "hs-han-shield", 1);
@@ -448,19 +462,21 @@ var ACTS = {
   "hs-relic-keep": function (state) {
     put(state, "hs-relic", 1);
     openBeat(state, "helianshuo", Math.max(JH.threadBeat(state, "helianshuo"), 2), "旧腰牌留在旗杆下。来历跟镇上说的不一样。", "fort");
-    if (tryHsRighteous(state)) return { ok: true, text: "残件留在原处。酒桌上你也没落井。他走了边关，人还活着。" };
+    var kept = tryHsRighteous(state);
+    if (kept) return { ok: true, text: said("残件留在原处。酒桌上你也没落井。他走了边关，人还活着。", kept.extra) };
     return { ok: true, text: "你没有拿走腰牌。箭簇还嵌在缝里。这跟镇上说的来历对不上。酒桌会用得上这句话。" };
   },
   "hs-relic-steal": function (state) {
     put(state, "hs-relic-stolen", 1);
     pay(state, 40);
-    finishHs(state, "greed", "你拿走旧腰牌去领了赏。中原和关外都在找你。");
-    return { ok: true, text: "你把腰牌收进怀里，换了一笔赏。伤兵不在旗杆下了。官道上会有追兵，荒原上会有马队的人。" };
+    var extra = finishHs(state, "greed", "你拿走旧腰牌去领了赏。中原和关外都在找你。");
+    return { ok: true, text: said("你把腰牌收进怀里，换了一笔赏。伤兵不在旗杆下了。官道上会有追兵，荒原上会有马队的人。", extra) };
   },
   "hs-wine-stand": function (state) {
     put(state, "hs-wine-stand", 1);
     put(state, "hs-wine-done", 1);
-    if (tryHsRighteous(state)) return { ok: true, text: "你在酒桌上没有落井。两边的话和残件都齐，他选自己走边关。人不在附近，还活着。" };
+    var stoodWine = tryHsRighteous(state);
+    if (stoodWine) return { ok: true, text: said("你在酒桌上没有落井。两边的话和残件都齐，他选自己走边关。人不在附近，还活着。", stoodWine.extra) };
     openBeat(state, "helianshuo", Math.max(JH.threadBeat(state, "helianshuo"), 3), "你在酒桌上没有落井。还差的话要补齐。", "town");
     return { ok: true, text: "你作证：他两边都有兄弟，你不落井。韩砺的实话或旗杆下的残件若还没齐，去补上。" };
   },
@@ -468,8 +484,8 @@ var ACTS = {
     put(state, "hs-wine-sell", 1);
     put(state, "hs-wine-done", 1);
     if (!fl(state, "hs-end")) pay(state, 36);
-    finishHs(state, "villain", "你把赴会时辰卖了。韩砺被带走。赫连朔记恨。");
-    return { ok: true, text: "你把时辰卖给柳听霜。铜钱到手。官差来过，韩砺不在荒原上了。赫连朔再见面会拔刀。" };
+    var extra = finishHs(state, "villain", "你把赴会时辰卖了。韩砺被带走。赫连朔记恨。");
+    return { ok: true, text: said("你把时辰卖给柳听霜。铜钱到手。官差来过，韩砺不在荒原上了。赫连朔再见面会拔刀。", extra) };
   },
   "hs-wine-summon": function (state) {
     put(state, "hs-summon", 1);
@@ -480,8 +496,8 @@ var ACTS = {
   "hs-wine-skip": function (state) {
     put(state, "hs-wine-skip", 1);
     put(state, "hs-wine-done", 1);
-    finishHs(state, "evade", "北边那人没了。酒局你没有到。");
-    return { ok: true, text: "你没有赴约。酒桌自己评完了。赫连朔后来不在官道，也不在荒原。" };
+    var extra = finishHs(state, "evade", "北边那人没了。酒局你没有到。");
+    return { ok: true, text: said("你没有赴约。酒桌自己评完了。赫连朔后来不在官道，也不在荒原。", extra) };
   },
   "jx-hands-off": function (state) {
     put(state, "jx-hands-off", 1);
@@ -615,6 +631,7 @@ var ACTS = {
     put(state, "suo-protect", 1);
     put(state, "suo-quiet", 1);
     delete state.flags["suo-hands-off"];
+    delete state.flags["suo-own"];
     openBeat(state, "suqingluo", 1, "你答应帮苏青萝瞒。下一拍去找药篓娄甘。", "valley");
     return { ok: true, text: "你点了头。娄甘还在河谷或北渡。撒谎或帮她打，他今日才会退。" };
   },
