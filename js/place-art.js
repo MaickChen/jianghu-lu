@@ -58,7 +58,11 @@ var JH = globalThis.JH || (globalThis.JH = {});
     "outer-soft": "youling",
     "outer-xiao": "biyu",
     porter: "porter", drunk: "drunk", taxhand: "taxhand",
-    zhou: "zhou", chen: "chen", qiao: "qiao", he: "he"
+    zhou: "zhou", chen: "chen", qiao: "qiao", he: "he",
+    peiheng: "peiheng", lougan: "lougan", yechi: "yechi",
+    "hs-hate": "hs-hate", "hs-pursuit": "soldier", "hs-rider": "bandit",
+    "fallen-nun": "jinding", "gq-hate": "gq-hate", "lu-hate": "lu-hate",
+    "hx-seeker": "cultist", "ls-hand": "taxhand"
   };
 
   function bust(file) {
