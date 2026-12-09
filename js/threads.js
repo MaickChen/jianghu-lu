@@ -1255,7 +1255,7 @@ JH.onNamedResolved = function (state, id, how) {
   if (id === "peiheng") state.flags["jx-pei-fought"] = 1;
   if (id === "lougan") {
     state.flags["suo-lougan-fought"] = 1;
-    if (state.flags["suo-protect"] && !state.flags["suo-end"]) finishSuo(state, "protect", "北渡口乱石滩上，娄甘捂着肩退走。苏青萝点了点你的掌心，教你认一味防身的小毒，又没入芦苇。");
+    if (state.flags["suo-protect"] && !state.flags["suo-end"]) finishSuo(state, "protect", "北渡口的乱石滩上，娄甘捂着肩头踉跄后退，竹编药篓歪斜着撞在石壁上，狠狠瞪了一眼便仓皇遁走。苏青萝踩着浅水走出来，袖口微晃，指尖点了点你的掌心：「敢替我动手，教你认一味防身的小毒，省得往后吃暗亏。」说完又没入河谷芦苇里。");
   }
   if (id === "yechi" && state.flags["lu-betray-pending"]) finishLu(state, "betray", "叶迟拔了剑。这一架之后陆沉舟翻脸：叶迟的事你做绝了。我没有一句给你。");
   if (id === "hs-hate") state.flags["hs-hate-done"] = 1;

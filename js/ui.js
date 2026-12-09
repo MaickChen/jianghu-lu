@@ -41,6 +41,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var parts = String(text).split("\n").filter(function (p) { return p; });
     if (parts.join("").length < 42) {
       hideModal();
+      var sheet = $("sheet");
+      if (sheet) sheet.innerHTML = "";
       toast(text);
       return;
     }

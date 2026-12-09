@@ -2427,7 +2427,12 @@ JH.finishVictory = function (state, battle) {
   if (foeMeta && (foeMeta.tags || []).indexOf("named") >= 0 && JH.pushNote) {
     JH.pushNote(state, "你打退了" + foeMeta.name + "。今日他不会再应战。", state.place, foeMeta.id, true);
   }
+  var suoEnded = state.flags && state.flags["suo-end"];
   if (JH.onNamedResolved) JH.onNamedResolved(state, battle.monsterId, "kill");
+  if (battle.monsterId === "lougan" && !suoEnded && state.flags && state.flags["suo-end"] === "protect") {
+    var suoNote = (state.notes || []).filter(function (n) { return n.who === "suqingluo"; }).pop();
+    if (suoNote && suoNote.text) lines.push(suoNote.text);
+  }
   JH.markFoeFought(state, battle.monsterId, true);
   lines = lines.concat(levelLines);
   if (state.pendingTrial && JH.JOIN[state.pendingTrial] && JH.JOIN[state.pendingTrial].trial === battle.monsterId) {
