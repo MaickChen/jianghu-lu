@@ -39,7 +39,11 @@ var JH = globalThis.JH || (globalThis.JH = {});
   function presentLine(title, text) {
     if (!text) return;
     var parts = String(text).split("\n").filter(function (p) { return p; });
-    if (parts.join("").length < 42) { toast(text); return; }
+    if (parts.join("").length < 42) {
+      hideModal();
+      toast(text);
+      return;
+    }
     showSheet({
       title: title || "",
       paragraphs: parts,
