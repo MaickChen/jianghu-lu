@@ -2427,7 +2427,12 @@ JH.finishVictory = function (state, battle) {
   if (foeMeta && (foeMeta.tags || []).indexOf("named") >= 0 && JH.pushNote) {
     JH.pushNote(state, "你打退了" + foeMeta.name + "。今日他不会再应战。", state.place, foeMeta.id, true);
   }
+  var suoEnded = state.flags && state.flags["suo-end"];
   if (JH.onNamedResolved) JH.onNamedResolved(state, battle.monsterId, "kill");
+  if (battle.monsterId === "lougan" && !suoEnded && state.flags && state.flags["suo-end"] === "protect") {
+    var suoNote = (state.notes || []).filter(function (n) { return n.who === "suqingluo"; }).pop();
+    if (suoNote && suoNote.text) lines.push(suoNote.text);
+  }
   JH.markFoeFought(state, battle.monsterId, true);
   lines = lines.concat(levelLines);
   if (state.pendingTrial && JH.JOIN[state.pendingTrial] && JH.JOIN[state.pendingTrial].trial === battle.monsterId) {
@@ -2512,7 +2517,7 @@ JH.defeat = function (state, battle) {
   var killer = battle && battle.name ? battle.name : (state.killer || "不测");
   if (battle) battle.over = "lose";
   JH.markDeath(state, killer);
-  return { lines: [state.name + "被" + killer + "击倒，这一世到此为止。"], dead: true };
+  return { lines: [state.name + "被" + killer + "击倒。这一世就此作罢，进度不留。"], dead: true };
 };
 
 JH.npcView = function (state, id) {
@@ -2570,7 +2575,7 @@ JH.npcView = function (state, id) {
       lineV += "你把赫连朔的话带到了。他坐了很久，没问你站哪一边。他的腿是他自己的伤。";
       if (JH.syncThreads) JH.syncThreads(state);
     } else if (state.flags && state.flags["oath-told"] && !(stoneSeen && (stoneSeen.status === "active" || stoneSeen.status === "done"))) {
-      lineV = "伤兵靠着旗杆，腿仍伸不直。「话我听见了。再往北的石室，是前人的地方。你看不看字，与我这条腿无关。」";
+      lineV = "伤兵靠着残墙，木拐拄着。「话我听见了。再往北那间石室是前人留下的，里头的字你看与不看，跟我这条废腿没干系。」";
     }
     return { title: "伤兵", text: lineV, actions: [] };
   }
@@ -2653,7 +2658,7 @@ JH.npcView = function (state, id) {
   } else if (border && border.status === "done") {
     var stone = state.tasks.inscription;
     if (!stone) {
-      textm = sect.master + "说：「旧甲的事了了。废垒再往北是九玄石室，墙上还有半行字。那是前人留下的，守陵人守的是墓，不是在等你。看一眼就回来也行，不去也不耽误你走路。」";
+      textm = sect.master + "说：「旧甲的事了了。废垒再往北是九玄石室，墙上还有半行字。看字就行。守陵人在更暗处，先别惹。他守的是谁，我没有交代。看一眼就回来也行，不去也不耽误你走路。」";
       if (JH.SECT_ERRAND && JH.SECT_ERRAND[state.sect]) textm += " " + JH.SECT_ERRAND[state.sect];
       actionsm.push({ id: "accept:inscription", label: "领差事·石室残句" });
     } else if (stone.status === "active") {
