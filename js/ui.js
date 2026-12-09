@@ -36,6 +36,18 @@ var JH = globalThis.JH || (globalThis.JH = {});
     toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2400);
   }
 
+  function presentLine(title, text) {
+    if (!text) return;
+    var parts = String(text).split("\n").filter(function (p) { return p; });
+    if (parts.join("").length < 42) { toast(text); return; }
+    showSheet({
+      title: title || "",
+      paragraphs: parts,
+      buttons: [{ id: "close", label: "记下了", primary: true }],
+      onAct: function () { hideModal(); }
+    });
+  }
+
   function commit(reason, extra) {
     if (!session || !state) return;
     var pending = session.commit(state, reason, extra);
@@ -1003,10 +1015,9 @@ var JH = globalThis.JH || (globalThis.JH = {});
           if (act === "close") { hideModal(); return; }
           if (act === "spare") {
             var spared = JH.spareFoe(state, id);
-            hideModal();
-            toast(spared.text);
             commit("presence");
             renderAll();
+            presentLine(view.title || m.name, spared.text);
             return;
           }
           if (act === "fight") {
@@ -1015,17 +1026,23 @@ var JH = globalThis.JH || (globalThis.JH = {});
             return;
           }
           var res = JH.personAct ? JH.personAct(state, id, act) : null;
-          hideModal();
           if (res && res.fight && JH.foeStatus && JH.foeStatus(state, res.fight)) {
+            hideModal();
             toast(JH.foeAwayText(state, res.fight));
             commit("presence");
             renderAll();
             return;
           }
-          if (res && res.text) toast(res.text);
           commit("presence");
           renderAll();
-          if (res && res.fight) startFight(res.fight);
+          if (res && res.fight) {
+            if (res.text) toast(res.text);
+            hideModal();
+            startFight(res.fight);
+            return;
+          }
+          if (res && res.text) presentLine(view.title || m.name, res.text);
+          else hideModal();
         }
       });
       return;
@@ -1043,10 +1060,9 @@ var JH = globalThis.JH || (globalThis.JH = {});
         if (act === "close") { hideModal(); return; }
         if (act === "spare") {
           var spared = JH.spareFoe(state, id);
-          hideModal();
-          toast(spared.text);
           commit("presence");
           renderAll();
+          presentLine(m.name, spared.text);
           return;
         }
         if (act === "fight") {
@@ -1114,6 +1130,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
         if (act === "sell") { showSell(npc.shop); return; }
         if (act === "forge") { showForge(npc.shop); return; }
         var res = null;
+        var fromPerson = false;
         if (act === "heal" && npc && npc.role === "shop") res = JH.clinic(state);
         else if (act === "heal") res = JH.masterHeal(state);
         else if (act === "rest") res = JH.rest(state);
@@ -1121,24 +1138,29 @@ var JH = globalThis.JH || (globalThis.JH = {});
         else if (act === "brew") res = JH.brew(state);
         else if (act.indexOf("accept") === 0) res = JH.acceptTask(state, taskActId(act, npc));
         else if (act.indexOf("turnin") === 0) res = JH.turnIn(state, taskActId(act, npc));
-        else if (JH.personAct) res = JH.personAct(state, id, act);
-        hideModal();
+        else if (JH.personAct) { res = JH.personAct(state, id, act); fromPerson = true; }
         if (res && res.fight) {
           if (JH.foeStatus && JH.foeStatus(state, res.fight)) {
+            hideModal();
             toast(JH.foeAwayText(state, res.fight));
             commit("presence");
             renderAll();
             return;
           }
           if (res.text) toast(res.text);
+          hideModal();
           commit("presence");
           renderAll();
           startFight(res.fight);
           return;
         }
-        if (res) toast(res.text);
         commit(act === "buy" ? "inventory" : "presence");
         renderAll();
+        if (fromPerson && res && res.text) presentLine(view.title, res.text);
+        else {
+          hideModal();
+          if (res && res.text) toast(res.text);
+        }
         if (res && res.ok !== false) {
           var moment = (act === "rest" || act === "meal") ? "rest" : (act.indexOf("turnin") === 0) ? "errand" : "";
           if (moment) maybeLife(moment);
@@ -1338,8 +1360,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
         kicker: "序",
         title: "起风",
         paragraphs: [
-          name + "顺着官道往南走。风从镇北的山道压下来，有铁腥，也有药铺的苦味。",
-          youth + "还是白身。" + ta + "腰间一把粗铁刀，怀里两瓶金创药。没有门派，也没有信物。"
+          name + "顺着官道往南走，踏进青石镇。风从镇北的山道压下来，有铁腥，也有药铺的苦味。",
+          youth + "是散人。白身，没有门派，没有师父，没有信物。腰间一柄粗铁刀，怀里两瓶金创药。路边还捡来一份机缘：续命丹、养气玉或手沉，三样里只能留一样。"
         ]
       },
       {
@@ -1347,15 +1369,15 @@ var JH = globalThis.JH || (globalThis.JH = {});
         title: "各处的门",
         paragraphs: [
           "门不在同一条路上。云游帮在青石镇的市集里。禅武院在镇北更远的山路上，金顶庵在镇南。清微和剑岳是两座山。碧屿要坐船。毒沼在荒原西，烈火在禁地边上。还有两处，路口没有牌子。",
-          "守门人只认门槛。不够格可以在门外看，不能拜进去。结了仇的门，不会当你是过路的。"
+          "守门人只认门槛。不够格可以在门外看，不能拜进去。结了仇的门，不会当你是过路的。各路人马各有旧账。你不是天命主角，只是闯进局里的外人。可以仗义，可以贪利，可以做小人，也可以一走了之。"
         ]
       },
       {
         kicker: "序",
         title: name,
         paragraphs: [
-          "青石镇的街已经能听见人声。药铺、铁匠铺、客栈挨在一起。官道上有狼，也有野狗。",
-          name + "在镇口停了停。这一世还没有师父。" + ta + "先落脚，再看自己配不配走进某一扇门。"
+          "青石镇清晨有人扫石阶，黄昏茶棚收桌子。夜里铺门紧闭，只剩客栈一盏灯，和西市深处一下一下的砸掌声。药铺、铁匠铺、客栈挨在一起。",
+          name + "在镇口停了停。这一世还没有师父。" + ta + "先落脚。若在路上被打死、走火，或遭了暗算，这一世便作罢，进度不留，唯有重生再起。"
         ]
       }
     ];
@@ -1446,7 +1468,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var body = "<h1>身死</h1><p class=\"boot-lead\">" + esc(ep.name) + " · " + esc(ep.sectName) + "</p>" +
       "<p class=\"prose\">" + esc(ep.realmName) + " · " + ep.level + " 级</p>" +
       "<p class=\"prose\">死于" + esc(ep.killer) + "。</p>" +
-      "<p class=\"hint\">这一世的进度不会留下。活着时另外收好的备份，这页上没有入口。</p>";
+      "<p class=\"hint\">这一世就此作罢，进度不留。活着时另外收好的备份，这页上没有入口。唯有重生，再起一世。</p>";
     if (!confirming) {
       body += "<div class=\"boot-foot\"><button class=\"btn btn-cinnabar\" type=\"button\" id=\"btn-rebirth\">重生</button></div>";
     } else {
@@ -1490,7 +1512,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
     showTab("world");
     renderAll();
     commit("presence");
-    if (!state.flags.boon) showOffers(JH.starterOffers(), "路边的机缘", "这一世开局，只能拿一样。", true);
+    if (!state.flags.boon) showOffers(JH.starterOffers(), "路边的机缘", "续命丹、养气玉、手沉，三样里留一样。", true);
   }
 
   function exportSave() {

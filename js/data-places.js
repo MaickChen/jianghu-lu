@@ -87,8 +87,9 @@ JH.PLACES = {
     name: "青石镇",
     desc: function (s) {
       var base = "青石街巷人声不断。药铺、铁匠铺与客栈挨在一起。西市后面是云游帮的敞院，别的门派不在镇上收徒。";
+      if (s.time === 0) base = "清晨的青石镇有人扫石阶。药铺、铁匠铺与客栈挨在一起。西市后面是云游帮的敞院，别的门派不在镇上收徒。";
       if (s.time === 2) base = "黄昏的街上人少了。茶棚正在收桌子，药铺的灯还亮着。西市的敞院还没关门。";
-      if (s.time === 3) base = "青石镇的夜已经静了。铺门关着，只有客栈还亮一盏灯。西市深处有人还在砸掌。";
+      if (s.time === 3) base = "青石镇的夜已经静了。铺门关着，只有客栈还亮一盏灯。西市深处有人还在一下一下砸掌。";
       return base + JH.rumorBrief(s);
     },
     tags: ["town", "safe"], danger: 0, rec: "入门", safe: true,
@@ -133,6 +134,7 @@ JH.PLACES = {
     name: "青石镇外的官道",
     desc: function (s) {
       var base = "官道两侧古槐成荫，风过时叶声沙沙。远处酒旗隐约可见，路边灌木里常有兽影一闪。东北有一道岭，岭上是另一座山的观门。";
+      if (s.time === 3) base += "夜半，饿狼和山贼头目会从灌木里窜出来。";
       if (s.flags && s.flags["road-hot"]) base += "赶车的人把你认下了。这条官道比昨天更不好走。";
       var jade = s.tasks && s.tasks.jade;
       if (jade && jade.status === "active" && !(s.flags && s.flags["jade-from-bandit"])) base += "坡下有山贼，腰里别着一块不该属于他们的玉。";
@@ -171,7 +173,11 @@ JH.PLACES = {
   forest: {
     id: "forest",
     name: "黑风林",
-    desc: "林缘光线发暗，枯枝交错。地面上新旧爪痕叠在一起，深处偶有狼嚎。再往北，就是更凶的苍莽林。",
+    desc: function (s) {
+      var base = "林缘光线发暗，枯枝交错。地面上新旧爪痕叠在一起，深处偶有狼嚎。再往北，就是更凶的苍莽林。林边有听风石。";
+      if (s.time === 3) base += "夜半，饿狼和山贼头目会在林子里换一班脸。";
+      return base;
+    },
     tags: ["wild", "forest", "low"], danger: 0, rec: "入门",
     exits: [
       { dir: "西", to: "road", label: "官道" },
@@ -255,7 +261,11 @@ JH.PLACES = {
   temple: {
     id: "temple",
     name: "林中破庙",
-    desc: "庙里的神像已经看不出脸。香灰是冷的，檐下却常有生人的脚印。",
+    desc: function (s) {
+      var base = "庙里的泥塑神像剥落得看不出脸。香灰是冷的，檐下却常有生人的脚印。这是苍莽林往北的一条死路。";
+      if (s.time === 3) base += "夜里有灰袍人摸进来翻找，不是来烧香的。";
+      return base;
+    },
     tags: ["wild", "ruin", "mid"], danger: 1, rec: "小成",
     exits: [{ dir: "南", to: "woods", label: "苍莽林" }],
     nearby: [npc("huichen", "慧尘", "和尚"), enemy("cult-scout"), npc("keeper", "破庙看守", "路人"), explore()],
@@ -280,7 +290,11 @@ JH.PLACES = {
   waste: {
     id: "waste",
     name: "雁门荒原",
-    desc: "荒草没过小腿，远处有一截断掉的城墙。这里的狼与马匪都见过血。境界不到融会，会很疼。西北的风发甜，草比别处更黄。",
+    desc: function (s) {
+      var base = "过了北渡往北，风里带上干土和铁锈味。荒草没过小腿，远处有一截断掉的城墙。这里的狼与马匪都见过血。境界不到融会，会很疼。西北的风发甜，草比别处更黄。";
+      if (s.time === 3) base += "夜里有荒原狼出没，干土上还会留下从东边来的新马蹄印。";
+      return base;
+    },
     tags: ["wild", "waste", "high"], danger: 2, rec: "融会",
     exits: [
       { dir: "南", to: "ferry", label: "北渡" },
@@ -316,7 +330,11 @@ JH.PLACES = {
   forbid: {
     id: "forbid",
     name: "禁地外围",
-    desc: "石上刻着旧禁制，字已经模糊。巡卫与邪修抢的是同一套残页，谁也不肯先走。北面就是九玄石室。西面有炉火的味道，不是巡卫的营。",
+    desc: function (s) {
+      var base = "石上刻着模糊的旧禁制。巡卫与邪修抢的是同一套残页，谁也不肯先走。北面就是九玄石室。西面有炉火的味道，不是巡卫的营。";
+      if (s.time === 3) base += "夜里西边会亮起一星炉火，绝非巡卫的灯笼。";
+      return base;
+    },
     tags: ["forbid", "high"], danger: 2, rec: "融会",
     exits: [
       { dir: "东", to: "waste", label: "荒原" },
@@ -343,7 +361,7 @@ JH.PLACES = {
   sanctum: {
     id: "sanctum",
     name: "九玄石室",
-    desc: "石门里面很干。墙上还有半行字，看字不必跟守陵人打。他守着更深的地方，登堂以前硬闯会很疼。",
+    desc: "石门里面干燥异常。石壁上刻着半行残句：「九玄不在剑上，在你走过的地方。」看字不必跟守陵人打。他在更暗的地方看着，并不出手。他守的是谁，石壁上没有写。登堂以前硬闯会很疼。",
     tags: ["boss", "forbid", "danger"], danger: 3, rec: "登堂",
     exits: [
       { dir: "南", to: "fort", label: "废垒" },
@@ -432,7 +450,7 @@ JH.SITES = {
   "sanctum-wall": {
     items: [{ id: "page", n: 1 }],
     text: "石壁上只剩半行还能认：「九玄不在剑上，在你走过的地方。」守陵人在暗处，没有立刻动手。",
-    again: "那半行字还在。守陵人仍守着更深的地方。"
+    again: "那半行字还在：「九玄不在剑上，在你走过的地方。」守陵人仍在更暗处。他守的是谁，石壁上没有写。"
   }
 };
 

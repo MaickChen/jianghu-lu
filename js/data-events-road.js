@@ -382,7 +382,7 @@ JH.EVENTS = JH.EVENTS || [];
         O(100, ["掌柜把信推回去。「不是你的主线。谁的事，谁自己认。」"], { rep: 1 })
       ]},
       { id: "ask", label: "问他像谁的", outcomes: [
-        O(100, ["他想了想：「边关的，或是一个走散的贵介。你认识谁，就自己对。」"], { potential: 2 })
+        O(100, ["他想了想，仍不敢定：「像边关的，或是走散的贵介，或是官家的纸。写信的人，我认不出。」"], { potential: 2 })
       ]}
     ]
   });
@@ -474,7 +474,7 @@ JH.EVENTS = JH.EVENTS || [];
   L({
     id: "l-passed-rumor", once: true, needFlag: "passed:wave", when: ["town", "talk"], weight: 5, cooldown: 1,
     title: "茶棚说你走过了",
-    text: ["茶棚有人压低声音：官道上有人招手求救，一个过路的没有停。", "他说的样子，像是在说你。", "承认，还是当没听见。"],
+    text: ["茶棚有人压低声音：有个过路的看见事就走。", "官道上有人招手求救，他没有停。说的样子，像是在说你。", "承认，还是当没听见。"],
     choices: [
       { id: "own", label: "承认是你", outcomes: [
         O(100, ["你说那一眼你没有停。茶客看了你一会儿，没有再问。", "这话会跟着你。"], { rep: -1, mood: -2 })
@@ -852,7 +852,7 @@ JH.EVENTS = JH.EVENTS || [];
   L({
     id: "l-suo-night", once: true, needFlag: "suo-both", unlessFlag: "suo-night-done", when: ["rest", "travel"], weight: 8, cooldown: 1,
     title: "夜里的苦味",
-    text: ["你两边都点过的头，在夜里回来了。", "袖口有一点甜，入口是苦的。", "人没有留下名字。毒不重，解得掉。"],
+    text: ["深夜，青石镇客栈的窗缝里飘进一股苦味。", "毒不重，解得掉。桌角留下一片湿漉漉的芦苇叶。", "人没有留下名字。两边都还记着你。"],
     choices: [
       { id: "spit", label: "把苦味逼出去", outcomes: [O(100, ["你把那一口逼了出来。", "人已经走了。两边都还记着你。"], { poison: 1, flag: { k: "suo-night-done", v: 1 } })] }
     ]
@@ -863,7 +863,7 @@ JH.EVENTS = JH.EVENTS || [];
     title: "槐根下的人",
     text: ["北坡下有个人坐着磨刀，刀是缺口的，却没有横在路上。", "断刀周看见你，只点了一下头。", "官道上不再有他挡路。"],
     choices: [
-      { id: "nod", label: "点头过去", outcomes: [O(100, ["他没有再拦你。", "缺口还在，人已经不靠这口刀吃饭。"], { flag: { k: "named-reunion:zhou", v: 1 } })] }
+      { id: "nod", label: "点头过去", outcomes: [O(100, ["他收刀，把那口缺口埋进槐根。", "人离开官道，不再横刀。"], { flag: { k: "named-reunion:zhou", v: 1 } })] }
     ]
   });
 

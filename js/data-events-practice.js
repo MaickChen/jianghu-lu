@@ -628,7 +628,7 @@ JH.EVENTS = JH.EVENTS || [];
   P({
     id: "p-listen", once: true, placeTags: ["town"], weight: 4, early: true, cooldown: 2,
     title: "茶棚里有人问你",
-    text: ["柳听霜坐在你侧面，扇子没打开。", "她问得很轻：以后若要拜师，你想要一个护着你的门，还是一个让你自己走的门？", "她说答不答都行。可你知道她在记。"],
+    text: ["柳听霜坐到你侧面，轻轻合上扇子。", "她问：「府里最爱查各派的底细，你这身本事，将来怕是得找个大靠山才好说话吧？」", "答不答都行。可谁都知道她在记。"],
     choices: [
       { id: "shelter", label: "要一个护着我的门", outcomes: [
         O(100, ["你说想先有个地方落脚。她点头，像把这句话收进袖子。"], { rep: 1, potential: 4 })
