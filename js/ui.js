@@ -28,6 +28,28 @@ var JH = globalThis.JH || (globalThis.JH = {});
       .replaceAll("{sect}", sect ? sect.name : "");
   }
 
+  function threadBrief(text) {
+    var s = String(text || "").trim();
+    var cut = s.indexOf("下一拍");
+    var head = (cut > 0 ? s.slice(0, cut) : s).trim();
+    var out = "";
+    var buf = "";
+    var i;
+    for (i = 0; i < head.length; i++) {
+      var ch = head.charAt(i);
+      buf += ch;
+      if (ch === "。" || ch === "！" || ch === "？") {
+        var plain = (out + buf).replace(/[。！？\s]/g, "");
+        if (out && plain.length > 18) break;
+        out += buf;
+        buf = "";
+        if (plain.length >= 12) break;
+      }
+    }
+    if (!out) out = (buf || head).trim();
+    return out.replace(/[。！？\s]+$/g, "");
+  }
+
   function toast(msg) {
     var el = $("toast");
     el.textContent = msg;
@@ -120,23 +142,50 @@ var JH = globalThis.JH || (globalThis.JH = {});
       var rowClass = n.cooled ? "row cool" : "row";
       return "<button class=\"" + rowClass + "\" type=\"button\" " + attrs + "><span class=\"name\">" + esc(n.name) + "</span><span class=\"" + tagClass + "\">" + esc(tag) + "</span></button>";
     }).join("");
+    function threadRow(id, name, text) {
+      return "<button class=\"thread\" type=\"button\" data-thread=\"" + esc(id) + "\"><span class=\"n\">" + esc(name) + "</span><span class=\"t\">" + esc(threadBrief(text)) + "</span></button>";
+    }
     var threads = JH.threadEntries ? JH.threadEntries(state) : [];
-    var threadHtml = threads.map(function (th) {
-      return "<div class=\"thread\" data-thread=\"" + esc(th.id) + "\"><div class=\"n\">" + esc(th.name) + "</div><div class=\"t\">" + esc(th.wait) + "</div></div>";
-    }).join("");
     var sectLine = JH.sectErrandLine ? JH.sectErrandLine(state) : "";
-    var involved = (threads.length || sectLine)
-      ? "<div class=\"section-label\" id=\"threads-label\">你卷进了谁的事</div>" + threadHtml +
-        (sectLine ? "<p class=\"hint\" id=\"sect-errand\">" + esc(sectLine) + "</p>" : "")
+    var threadRows = threads.map(function (th) { return threadRow(th.id, th.name, th.wait); }).join("");
+    if (sectLine) threadRows += threadRow("sect", "门里", sectLine);
+    var involved = threadRows
+      ? "<div class=\"section-label\" id=\"threads-label\">你卷进了谁的事</div><div class=\"threads\" id=\"threads\">" + threadRows + "</div>"
       : "";
     var notes = JH.notesHere ? JH.notesHere(state) : [];
     var logs = notes.map(function (n) { return "<p>" + esc(n.text) + "</p>"; }).join("");
     var danger = (p.danger || 0) > state.realm ? "<p class=\"hint\">以你现在的境界，这里会很疼。</p>" : "";
     $("screen-world").innerHTML =
-      "<div class=\"scene\">" + (JH.placeArt ? JH.placeArt(state.place) : "") + "<p>" + esc(JH.placeDesc(state)) + "</p>" + danger + involved + "</div>" +
+      "<div class=\"scene\">" + (JH.placeArt ? JH.placeArt(state.place) : "") + "<p>" + esc(JH.placeDesc(state)) + "</p>" + danger + "</div>" +
+      involved +
       "<div class=\"section-label\">可 去</div><div class=\"exits\">" + exits + "</div>" +
       "<div class=\"section-label\">附 近</div><div class=\"list\">" + rows + "</div>" +
       (logs ? "<div class=\"section-label\">近 况</div><div class=\"log-mini\">" + logs + "</div>" : "");
+  }
+
+  function openThread(id) {
+    var title = "";
+    var text = "";
+    if (id === "sect") {
+      title = "门里的事";
+      text = JH.sectErrandLine ? JH.sectErrandLine(state) : "";
+    } else {
+      var found = null;
+      (JH.threadEntries ? JH.threadEntries(state) : []).forEach(function (th) {
+        if (th.id === id) found = th;
+      });
+      if (!found) return;
+      title = found.name;
+      text = found.wait;
+    }
+    if (!text) return;
+    showSheet({
+      kicker: "你卷进的事",
+      title: title,
+      paragraphs: [text],
+      buttons: [{ id: "ok", label: "知道了", primary: true }],
+      onAct: function () { hideModal(); }
+    });
   }
 
   function radarSvg() {
@@ -232,15 +281,15 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var rows = state.bag.map(function (it) {
       var meta = JH.ITEMS[it.id];
       if (!meta || it.qty <= 0) return "";
-      n += 1;
       var ref = (it.gear && it.gear.uid) || it.id;
       var equipped = state.equip.weapon === ref || state.equip.armor === ref || state.equip.accessory === ref;
+      if (equipped) return "";
+      n += 1;
       var qty = it.qty > 1 ? " ×" + it.qty : "";
       var name = JH.gearName ? JH.gearName(it) : meta.name;
       var line = it.gear && JH.gearLine ? JH.gearLine(it) : JH.itemUseLine(meta);
       var rar = it.gear && JH.RARITY[it.gear.rarity];
-      var q = rar && rar.name !== "凡品" ? "<span class=\"tag " + rar.cls + "\">" + esc(rar.name) + "</span>" : (meta.quality ? "<span class=\"tag gold\">" + esc(JH.qualityLabel ? JH.qualityLabel(meta.quality) : meta.quality) + "</span>" : "");
-      var tag = equipped ? "<span class=\"tag ok\">已装备</span>" : q;
+      var tag = rar && rar.name !== "凡品" ? "<span class=\"tag " + rar.cls + "\">" + esc(rar.name) + "</span>" : (meta.quality ? "<span class=\"tag gold\">" + esc(JH.qualityLabel ? JH.qualityLabel(meta.quality) : meta.quality) + "</span>" : "");
       return "<button class=\"row\" type=\"button\" data-item=\"" + esc(ref) + "\">" + JH.itemIcon(it.id) +
         "<span class=\"item-copy\"><span class=\"name " + (rar ? rar.cls : "") + "\">" + esc(name) + qty + "</span><div class=\"sub\">" + esc(line) + "</div></span>" + tag + "</button>";
     }).join("");
@@ -271,14 +320,17 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var bag = bagRows();
     var sectName = state.sect && JH.SECTS[state.sect] ? JH.SECTS[state.sect].name : "散人";
     var traitLine = (state.traits || []).map(function (id) { return JH.TRAITS[id] ? JH.TRAITS[id].name : ""; }).filter(Boolean).join(" · ");
+    var worn = state.equip.weapon || state.equip.armor || state.equip.accessory;
+    var bagBlock = bag.n
+      ? "<div class=\"section-label bag-head\"><span>行 囊</span><span class=\"bag-n\">" + bag.n + " 种</span></div><div class=\"list\">" + bag.html + "</div>"
+      : (worn ? "" : "<div class=\"section-label\">行 囊</div><p class=\"hint\">行囊空空。</p>");
     $("screen-char").innerHTML =
       "<div class=\"identity\">" +
       "<button class=\"portrait-btn\" type=\"button\" id=\"btn-portrait\" aria-label=\"看形貌\"><img src=\"" + st.img + "\" alt=\"\">" +
       "<span class=\"preview-tag" + (previewing ? " show" : "") + "\">预览</span></button>" +
-      "<div class=\"identity-copy\"><h2 class=\"id-name\"><span class=\"id-who\">" + esc(state.name) + "</span><span class=\"id-coin\">" + state.copper + "文</span></h2>" +
+      "<div class=\"identity-copy\">" +
       "<p class=\"id-sub\">" + esc(sectName) + " · " + esc(realm.name) + " · " + state.level + " 级</p>" +
       "<div class=\"xp compact\"><div class=\"bar-meta\"><span>经验</span><span>" + state.exp + "/" + need + "</span></div><div class=\"bar-track\"><div class=\"bar-fill xp\" style=\"width:" + pct + "%\"></div></div></div></div></div>" +
-      (JH.gateLine && JH.gateLine(state) ? "<p class=\"hint\" id=\"gate-line\">" + esc(JH.gateLine(state)) + "</p>" : "") +
       radarSvg() +
       "<div class=\"stat-chips\"><span class=\"stat-chip\">攻击 <b>" + JH.attackPower(state) + "</b></span><span class=\"stat-chip\">防御 <b>" + JH.defensePower(state) + "</b></span><span class=\"stat-chip\">潜能 <b>" + state.potential + "</b></span></div>" +
       "<div class=\"prof-block\"><div class=\"prof-kicker\">熟练</div>" + profSvg() + "</div>" +
@@ -286,13 +338,12 @@ var JH = globalThis.JH || (globalThis.JH = {});
       (traitLine ? "<div class=\"mini-skills\">这一世 · " + esc(traitLine) + "</div>" : "") +
       ((state.enyi | 0) > 0 ? "<div class=\"mini-skills\">恩义 " + (state.enyi | 0) + "</div>" : "") +
       "<div class=\"section-label\">装 备</div><div class=\"slots\">" + slots + "</div>" +
-      "<div class=\"section-label bag-head\"><span>行 囊</span><span class=\"bag-n\">" + bag.n + " 种</span></div>" +
-      "<div class=\"list\">" + (bag.html || "<p class=\"hint\">行囊空空。</p>") + "</div>" +
-      "<div class=\"save-box\"><p>进度会自动保存在本机</p>" +
-      "<div class=\"btn-row\"><button class=\"btn btn-ghost\" type=\"button\" id=\"btn-export\">导出存档</button><button class=\"btn btn-ghost\" type=\"button\" id=\"btn-import\">导入存档</button></div>" +
-      "<button class=\"linkish\" type=\"button\" id=\"btn-mp\">同入江湖</button>" +
-      "<button class=\"linkish\" type=\"button\" id=\"btn-reset\">另起炉灶</button>" +
-      "<div class=\"fineprint\">江湖路 · 单人可离线</div></div>";
+      bagBlock +
+      "<div class=\"save-links\">" +
+      "<button type=\"button\" id=\"btn-export\">导出存档</button>" +
+      "<button type=\"button\" id=\"btn-import\">导入存档</button>" +
+      "<button type=\"button\" id=\"btn-mp\">同入江湖</button>" +
+      "<button type=\"button\" id=\"btn-reset\">另起炉灶</button></div>";
   }
 
   function renderSect() {
@@ -310,11 +361,16 @@ var JH = globalThis.JH || (globalThis.JH = {});
       var meta = JH.SKILLS[id];
       var known = state.skills[id];
       var up = JH.canUpgrade(state, id);
-      var active = JH.activeSkillId(state) === id ? " · 战技" : "";
-      var btn = known.lv >= 10 ? "" : "<button class=\"btn btn-ghost\" type=\"button\" data-up=\"" + id + "\"" + (up.ok ? "" : "") + ">提升</button>";
-      var set = meta.role === "internal" && !sect.breath ? "" : "<button class=\"btn\" type=\"button\" data-active=\"" + id + "\">运此功</button>";
-      if (meta.role === "internal" && sect.internal === id) set = "<button class=\"btn\" type=\"button\" data-active=\"" + id + "\">以劲应敌</button>";
-      return "<div class=\"skill\"><div><div class=\"n\">" + esc(meta.name) + active + "</div><div class=\"exp\">" + JH.layerName(known.lv) + " · 熟练 " + known.exp + " · " + esc(up.reason) + "</div></div><div class=\"btn-row\" style=\"margin:0;flex:none\">" + set + btn + "</div></div>";
+      var isActive = JH.activeSkillId(state) === id;
+      var active = isActive ? " · 战技" : "";
+      var upBtn = known.lv >= 10 ? "" : "<button class=\"btn\" type=\"button\" data-up=\"" + id + "\">提升</button>";
+      var setLabel = "";
+      if (meta.role === "internal" && sect.internal === id) setLabel = "以劲应敌";
+      else if (!(meta.role === "internal" && !sect.breath)) setLabel = "运此功";
+      if (isActive) setLabel = "";
+      var setBtn = setLabel ? "<button class=\"linkish skill-set\" type=\"button\" data-active=\"" + id + "\">" + setLabel + "</button>" : "";
+      return "<div class=\"skill\"><div class=\"skill-copy\"><div class=\"n\">" + esc(meta.name) + active + "</div><div class=\"exp\">" + JH.layerName(known.lv) + " · 熟练 " + known.exp + " · " + esc(up.reason) + "</div>" + setBtn + "</div>" +
+        (upBtn ? "<div class=\"skill-act\">" + upBtn + "</div>" : "") + "</div>";
     }).join("");
     var learnable = Object.keys(JH.SKILLS).filter(function (id) {
       var meta = JH.SKILLS[id];
@@ -333,18 +389,16 @@ var JH = globalThis.JH || (globalThis.JH = {});
       path = "<p class=\"hint\">" + (state.gender === "female" ? "女弟子例行功课，出剑须存一念慈悲。" : "你以俗家身份住庵，破戒时声望跌得更重。") + (state.status.precept ? " 此刻戒律已破。" : "") + "</p>";
     }
     var advDisabled = info.ok ? "" : " disabled";
-    var gate = JH.gateLine ? JH.gateLine(state) : "";
-    var advHint = info.ok ? "可以进到" + info.next + "。" : (info.missing || []).join(" · ");
+    var advHint = info.ok ? "" : (info.missing || []).join(" · ");
     $("screen-sect").innerHTML =
-      "<div class=\"who\" style=\"text-align:left\"><h2>" + esc(sect.name) + "</h2><p>师父 " + esc(sect.master) + " · " + esc(sect.riskNote) + "</p></div>" +
+      "<p class=\"sect-lead\">师父 " + esc(sect.master) + " · " + esc(sect.riskNote) + "</p>" +
       "<div class=\"nums\"><span>声望 " + state.rep + "</span><span>贡献 " + state.contrib + "</span><span>潜能 " + state.potential + "</span></div>" +
       drillMarkup(sect.practice) +
       (state.insight ? "<p class=\"prose\" id=\"insight\">今日所悟 · " + esc(state.insight) + "</p>" : "") +
       path +
       "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-advance\"" + advDisabled + ">进阶" + (info.next ? " · " + esc(info.next) : "") + "</button></div>" +
       (info.shortcut ? "<div class=\"btn-row\"><button class=\"btn btn-cinnabar\" type=\"button\" id=\"btn-shortcut\">以邪物跳阶</button></div><p class=\"hint\">用邪血晶可少两级门槛，但会种下心魔。</p>" : "") +
-      "<p class=\"hint\" id=\"gate-line\">" + esc(gate || advHint) + "</p>" +
-      (gate && !info.ok ? "<p class=\"hint\">" + esc(advHint) + "</p>" : "") +
+      (advHint ? "<p class=\"hint\" id=\"gate-line\">" + esc(advHint) + "</p>" : "") +
       (pages >= 3 ? "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-pages\">拼合残页（" + pages + "）</button></div>" : (pages ? "<p class=\"hint\">九玄残页 " + pages + "/3</p>" : "")) +
       "<div class=\"section-label\">本 门 武 功</div>" + skills +
       (learnable ? "<div class=\"section-label\">可 以 请 教</div>" + learnable : "");
@@ -1599,6 +1653,11 @@ var JH = globalThis.JH || (globalThis.JH = {});
       if (pick && state) { draft.look = pick.dataset.joinPick; renderJoinList(); return; }
 
       if (!state) return;
+      var threadBtn = e.target.closest("[data-thread]");
+      if (threadBtn && !$("battle").classList.contains("show") && !$("modal").classList.contains("show")) {
+        openThread(threadBtn.dataset.thread);
+        return;
+      }
       var tabBtn = e.target.closest(".tab");
       if (tabBtn && !$("battle").classList.contains("show")) { showTab(tabBtn.dataset.tab); return; }
 
