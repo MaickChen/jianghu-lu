@@ -30,7 +30,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
 
   function toast(msg) {
     var el = $("toast");
-    el.textContent = msg;
+    var m = $("toast-msg");
+    if (m) m.textContent = msg; else el.textContent = msg;
     el.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2400);
@@ -250,15 +251,16 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var rows = state.bag.map(function (it) {
       var meta = JH.ITEMS[it.id];
       if (!meta || it.qty <= 0) return "";
-      n += 1;
       var ref = (it.gear && it.gear.uid) || it.id;
       var equipped = state.equip.weapon === ref || state.equip.armor === ref || state.equip.accessory === ref;
+      if (equipped) return "";
+      n += 1;
       var qty = it.qty > 1 ? " ×" + it.qty : "";
       var name = JH.gearName ? JH.gearName(it) : meta.name;
       var line = it.gear && JH.gearLine ? JH.gearLine(it) : JH.itemUseLine(meta);
       var rar = it.gear && JH.RARITY[it.gear.rarity];
       var q = rar && rar.name !== "凡品" ? "<span class=\"tag " + rar.cls + "\">" + esc(rar.name) + "</span>" : (meta.quality ? "<span class=\"tag gold\">" + esc(JH.qualityLabel ? JH.qualityLabel(meta.quality) : meta.quality) + "</span>" : "");
-      var tag = equipped ? "<span class=\"tag ok\">已装备</span>" : q;
+      var tag = q;
       return "<button class=\"row\" type=\"button\" data-item=\"" + esc(ref) + "\">" + JH.itemIcon(it.id) +
         "<span class=\"item-copy\"><span class=\"name " + (rar ? rar.cls : "") + "\">" + esc(name) + qty + "</span><div class=\"sub\">" + esc(line) + "</div></span>" + tag + "</button>";
     }).join("");
@@ -299,6 +301,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
       (JH.gateLine && JH.gateLine(state) ? "<p class=\"hint\" id=\"gate-line\">" + esc(JH.gateLine(state)) + "</p>" : "") +
       radarSvg() +
       "<div class=\"stat-chips\"><span class=\"stat-chip\">攻击 <b>" + JH.attackPower(state) + "</b></span><span class=\"stat-chip\">防御 <b>" + JH.defensePower(state) + "</b></span><span class=\"stat-chip\">潜能 <b>" + state.potential + "</b></span></div>" +
+      "<p class=\"hint\">经验攒满升级；潜能用来提升武功层数；熟练分拳脚、兵器、轻功、内功，练得越多越顺手。</p>" +
       "<div class=\"prof-block\"><div class=\"prof-kicker\">熟练</div>" + profSvg() + "</div>" +
       (skills ? "<div class=\"mini-skills\">" + esc(skills) + "</div>" : "") +
       (traitLine ? "<div class=\"mini-skills\">这一世 · " + esc(traitLine) + "</div>" : "") +
@@ -425,7 +428,14 @@ var JH = globalThis.JH || (globalThis.JH = {});
         kicker: "情景",
         title: ev.title,
         paragraphs: texts(ev.text),
-        buttons: ev.choices.map(function (c, i) { return { id: "choice:" + c.id, label: c.label, primary: i === 0 }; }),
+        buttons: ev.choices.map(function (c, i) {
+          var label = c.label;
+          if (c.check && JH.checkOdds) {
+            var p = JH.checkOdds(state, ev, c);
+            if (p != null) label += "（约 " + Math.round(p * 100) + "%）";
+          }
+          return { id: "choice:" + c.id, label: label, primary: i === 0 };
+        }),
         onAct: function (id) {
           if (id.indexOf("choice:") !== 0) return;
           var choiceId = id.slice(7);
@@ -453,8 +463,10 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var p = document.createElement("p");
     if (cls) p.className = cls;
     p.textContent = text;
-    $("log").appendChild(p);
-    $("log").scrollTop = $("log").scrollHeight;
+    var log = $("log");
+    var nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    log.appendChild(p);
+    if (nearBottom) log.scrollTop = log.scrollHeight;
   }
 
   function lootChip(id, label, cls) {
@@ -514,13 +526,37 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var noSkill = !known || state.mp < cost;
     var skillNote = !known ? " · 尚未学会运功" : (state.mp < cost ? " · 内力不足（需 " + cost + "）" : " · 耗内力 " + cost);
     var noItem = !JH.bestCombatItem(state);
+    var fleePct = battle && JH.fleeChance ? Math.round(JH.fleeChance(state, battle) * 100) : null;
     box.innerHTML =
       "<button class=\"auto-btn" + (battle.auto ? " on" : "") + "\" type=\"button\" id=\"btn-auto\">" + (battle.auto ? "停止自动" : "自动出招") + "</button>" +
       "<div class=\"skill-now\">当前 · " + esc(meta ? meta.name : "寻常攻势") + skillNote + "</div>" +
       "<div class=\"btn-row\"><button class=\"btn btn-ink\" type=\"button\" id=\"btn-atk\">攻击</button>" +
       "<button class=\"btn btn-cinnabar\" type=\"button\" id=\"btn-skill\"" + (noSkill ? " disabled" : "") + ">运功</button></div>" +
       "<div class=\"btn-row\"><button class=\"btn\" type=\"button\" id=\"btn-item\"" + (noItem ? " disabled" : "") + ">用药</button>" +
-      "<button class=\"btn btn-ghost\" type=\"button\" id=\"btn-flee\">逃跑</button></div>";
+      "<button class=\"btn btn-ghost\" type=\"button\" id=\"btn-flee\">逃跑" + (fleePct != null ? "（约 " + fleePct + "%）" : "") + "</button></div>";
+  }
+
+  function openItemPicker() {
+    if (!battle || battle.over) return;
+    var usable = ["dan", "yao", "du", "liao", "xiang", "qi"];
+    var items = (state.bag || []).filter(function (it) {
+      return usable.indexOf(it.id) >= 0 && it.qty > 0;
+    });
+    if (!items.length) { toast("怀里没有能用的药。"); return; }
+    var buttons = items.map(function (it) {
+      return itemButton("item:" + it.id, it.id, it.qty > 1 ? " ×" + it.qty : "");
+    });
+    buttons.push({ id: "cancel", label: "取消" });
+    showSheet({
+      kicker: "用药",
+      title: "选一颗药服下",
+      paragraphs: ["自己挑一颗，免得误吃了保命的药。"],
+      buttons: buttons,
+      onAct: function (id) {
+        hideModal();
+        if (id && id.indexOf("item:") === 0) act(id);
+      }
+    });
   }
 
   function stopAuto() {
@@ -1128,11 +1164,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
       onAct: function (act) {
         if (act === "close") { hideModal(); return; }
         var npc = JH.NPCS[id];
-        if (act === "shop") {
-          var backToGoods = function () { showShop(npc.shop); };
-          if (!maybeLife("shop", backToGoods)) backToGoods();
-          return;
-        }
+        if (act === "shop") { showShop(npc.shop); return; }
         if (act === "sell") { showSell(npc.shop); return; }
         if (act === "forge") { showForge(npc.shop); return; }
         var res = null;
@@ -1367,7 +1399,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
         title: "起风",
         paragraphs: [
           name + "顺着官道往南走，踏进青石镇。风从镇北的山道压下来，有铁腥，也有药铺的苦味。",
-          youth + "是散人。白身，没有门派，没有师父，没有信物。腰间一柄粗铁刀，怀里两瓶金创药。路边还捡来一份机缘：续命丹、养气玉或手沉，三样里只能留一样。"
+          youth + "是散人。白身，没有门派，没有师父，没有信物。腰间一柄粗铁刀，怀里两瓶金创药。路边还捡来一份机缘：续命丹、养气玉或手沉，三样里只能留一样。",
+          "这一世有三样要攒的东西，各管各的：经验攒满就升级，气血内力跟着长；潜能用来把武功往上提层；熟练分拳脚、兵器、轻功、内功，练得越多越顺手。谁也替不了谁。"
         ]
       },
       {
@@ -1420,10 +1453,19 @@ var JH = globalThis.JH || (globalThis.JH = {});
     if (!id || !JH.SECTS[id]) {
       showSheet({
         kicker: "拜师",
-        title: "没有总名录",
+        title: "十派的门",
         paragraphs: [
-          "门槛写在各派自己的门上，不写在镇北山道。",
-          "云游帮在镇西的敞院。禅武院在镇北的山路尽头，金顶庵在镇南。清微在官道东北的岭上，剑岳在北坡东边的崖上。碧屿要从清溪或北渡摇船。毒沼在荒原西北，烈火在禁地西边。",
+          "门和门槛都在下面。数字是初入的门槛，已入一门再改投，各项还要再高一点。",
+          "云游帮——青石镇西市敞院。力量 11、拳脚熟练 12。",
+          "禅武院——镇北山路尽头。力量 12、根骨 11、拳脚熟练 16。",
+          "清微观——官道东北东岭。悟性 13、心性 12、内功熟练 16、兵器熟练 12。",
+          "剑岳门——北坡东边崖上。身法 12、悟性 12、兵器熟练 26。",
+          "幽陵派——苍莽林背阴的坡里，路口没牌子，要自己找。身法 13、心性 12、轻功熟练 20。",
+          "碧屿居——清溪或北渡摇船。悟性 15、内功熟练 18。",
+          "云鹤谷——谷口雾不散，不入名录，要自己找或有人带。身法 13、心性 13、轻功熟练 16、内功熟练 12。",
+          "金顶庵——镇南土路尽头。心性 15、兵器熟练 18、声望 6。",
+          "毒沼宗——雁门荒原西北。悟性 11、内功熟练 8，还要过试炼「沼边毒虫」。",
+          "烈火教——禁地外围西侧。力量 12、心性 9，还要过试炼「外坛弟子」。",
           "云鹤谷和幽陵派不写在任何帖上。你得自己找到，或有人带你去。"
         ],
         buttons: [{ id: "ok", label: "知道了", primary: true }],
@@ -1474,7 +1516,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var body = "<h1>身死</h1><p class=\"boot-lead\">" + esc(ep.name) + " · " + esc(ep.sectName) + "</p>" +
       "<p class=\"prose\">" + esc(ep.realmName) + " · " + ep.level + " 级</p>" +
       "<p class=\"prose\">死于" + esc(ep.killer) + "。</p>" +
-      "<p class=\"hint\">这一世就此作罢，进度不留。活着时另外收好的备份，这页上没有入口。唯有重生，再起一世。</p>";
+      "<p class=\"hint\">这一世就此作罢，进度不留。活着时导出过的存档没有作废：重生起名之后，可以在人物页用「导入存档」把它找回来。这页上没有入口。</p>";
     if (!confirming) {
       body += "<div class=\"boot-foot\"><button class=\"btn btn-cinnabar\" type=\"button\" id=\"btn-rebirth\">重生</button></div>";
     } else {
@@ -1540,6 +1582,11 @@ var JH = globalThis.JH || (globalThis.JH = {});
         return;
       }
       if (e.target.id === "modal" && $("modal").dataset.lock !== "1") { hideModal(); return; }
+      if (e.target.id === "toast-x") {
+        $("toast").classList.remove("show");
+        clearTimeout(toastTimer);
+        return;
+      }
 
       var mode = e.target.closest("[data-mode]");
       if (mode && !state) {
@@ -1655,7 +1702,20 @@ var JH = globalThis.JH || (globalThis.JH = {});
           openNamed(fid);
           return;
         }
-        startFight(fid, { quest: fight.dataset.quest || "" });
+        var foe = JH.MONSTERS[fid];
+        showSheet({
+          kicker: "动手之前",
+          title: foe ? foe.name : "对手",
+          paragraphs: [
+            (foe ? JH.monsterTell(foe) : "") + "（" + (foe ? JH.monsterMark(foe) : "可战") + " · " + (foe ? foe.level : "?") + " 级，你 " + state.level + " 级）",
+            "要动手吗？打赢了有经验和铜钱，打输了会死。"
+          ],
+          buttons: [{ id: "fight", label: "打", primary: true }, { id: "leave", label: "离开" }],
+          onAct: function (id) {
+            hideModal();
+            if (id === "fight") startFight(fid, { quest: fight.dataset.quest || "" });
+          }
+        });
         return;
       }
       var realmBtn = e.target.closest("[data-realm]");
@@ -1693,6 +1753,9 @@ var JH = globalThis.JH || (globalThis.JH = {});
       var ail = e.target.closest("[data-ail]");
       if (ail) {
         var ailText = JH.AILMENT_TEXT && JH.AILMENT_TEXT[ail.dataset.ail];
+        if (ail.dataset.ail === "伤势" && state.status.injury > 0) {
+          ailText = "这是打出来的暗伤，不是结局。余伤 ×" + state.status.injury + " 处，气血上限 −14%。住店、喝热汤、请师父看伤各消一处，药铺花 22 文一次清掉，疗伤散也一次清完。";
+        }
         if (ailText) {
           showSheet({
             kicker: "身上",
@@ -1819,7 +1882,7 @@ var JH = globalThis.JH || (globalThis.JH = {});
 
       if (e.target.id === "btn-atk") { act("atk"); return; }
       if (e.target.id === "btn-skill") { act("skill"); return; }
-      if (e.target.id === "btn-item") { act("item"); return; }
+      if (e.target.id === "btn-item") { openItemPicker(); return; }
       if (e.target.id === "btn-flee") {
         if (!battle || battle.over) return;
         var fled = JH.tryFlee(state, battle);
@@ -1832,15 +1895,11 @@ var JH = globalThis.JH || (globalThis.JH = {});
           renderBattleActions();
           commit("combat-resolve", { monsterId: battle.monsterId, result: "flee", exp: 0, drops: [] });
         } else {
-          battle.busy = true;
-          setTimeout(function () {
-            if (!battle || battle.over) return;
-            var er = JH.enemyStrike(state, battle);
-            battle.busy = false;
-            er.lines.forEach(function (line) { appendLog(line); });
-            renderBattleBars();
-            if (er.ended === "lose" || state.hp <= 0) onLose();
-          }, 360);
+          var graze = Math.max(1, battle.level | 0);
+          state.hp -= graze;
+          appendLog("没能脱身，对方顺手带了你一下。（-" + graze + "）");
+          renderBattleBars();
+          if (state.hp <= 0) onLose();
         }
         return;
       }

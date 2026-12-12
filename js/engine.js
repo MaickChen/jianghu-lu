@@ -1189,7 +1189,7 @@ function rumorLines(state) {
   if (state.flags && state.flags["town-smith-hand"]) pool.push(rumorPair("铁匠学徒的手还缠着布。", "「铁匠铺的学徒砸了手，是你递的水。锤还在响，人记得。」"));
   if (state.status && state.status.injury > 0) pool.push(rumorPair("你身上还有余伤。", "茶客看了你一眼：「伤还在骨头里。药铺或客栈，比再去路上硬撑有用。」"));
   var hour = state.time | 0;
-  if (hour === 0) pool.push(rumorPair("清晨的街上在扫石阶。", "茶客打着哈欠：「清晨狼少。官道上先是脚夫和赶路的人。」"));
+  if (hour === 0) pool.push(rumorPair("清晨的街上人还少。", "茶客打着哈欠：「清晨狼少。官道上先是脚夫和赶路的人。」"));
   if (hour === 1) pool.push(rumorPair("正午的茶棚最吵。", "「正午官道不只有狼。税吏的跟班、外门的弟子，都在路上晃。」"));
   if (hour === 2) pool.push(rumorPair("黄昏的铺子开始收。", "茶客收杯子：「黄昏别在林子里找同一个人打第二次。踪迹冷得快。」"));
   if (hour === 3) pool.push(rumorPair("夜里镇门还开着，铺子关了。", "「深夜官道上的脸会换。白天打退的人，今夜多半不在原处。」"));
@@ -1343,12 +1343,14 @@ JH.useItem = function (state, id, battle) {
   }
   if (use.heal) {
     var h = healAmount(state, use.heal);
+    var hpGain = Math.min(h, JH.maxHp(state) - state.hp);
     state.hp += h;
-    bits.push("气血回来了一些");
+    if (hpGain > 0) bits.push("气血回来了" + hpGain + "点");
   }
   if (use.mp) {
+    var mpGain = Math.min(use.mp, JH.maxMp(state) - state.mp);
     state.mp += use.mp;
-    bits.push("内力拢回来一点");
+    if (mpGain > 0) bits.push("内力拢回来" + mpGain + "点");
   }
   if (use.clear === "injury") { state.status.injury = 0; bits.push("伤势消了"); }
   if (use.clear === "poison") { state.status.poison = 0; bits.push("毒解了"); }
@@ -1560,8 +1562,9 @@ JH.noteEvent = function (state, ev) {
 JH.rollLife = function (state, moment) {
   if (!state || state.dead) return null;
   var n = state.lifeSince || 0;
-  var chance = { travel: 0.36, town: 0.32, rest: 0.4, shop: 0.26, talk: 0.16, join: 0.5, errand: 0.45 }[moment] || 0.3;
-  if (n >= 4) chance = Math.max(chance, 0.72);
+  if (n === 0 && state.lastEvent) { state.lifeSince = 1; return null; }
+  var chance = { travel: 0.28, town: 0.24, rest: 0.3, talk: 0.12, join: 0.4, errand: 0.35 }[moment] || 0.3;
+  if (n >= 4) chance = Math.max(chance, 0.5);
   var openThread = state.threads && Object.keys(state.threads).some(function (id) {
     var row = state.threads[id];
     return row && row.beat > 0 && !row.closed;
@@ -1787,6 +1790,22 @@ JH.applyEffects = function (state, effects, battle) {
     go: go,
     revived: revived
   };
+};
+
+JH.checkOdds = function (state, event, choice) {
+  if (!choice || !choice.check) return null;
+  var stat = state.attrs[choice.check.stat] || 10;
+  var bonus = 0;
+  if (choice.check.stat === "agi") bonus = Math.floor(state.prof.qing / 25);
+  if (choice.check.stat === "int") bonus = Math.floor((state.prof.nei + state.attrs.int) / 40);
+  if (choice.check.stat === "con") bonus = Math.floor(state.prof.nei / 30);
+  if (choice.check.stat === "will") bonus = Math.floor(state.status.mood / 50);
+  if (event && event.pool === "life" && choice.check.stat !== "luck") bonus += Math.round(JH.luckBias(state) * 12);
+  var need = choice.check.dc - stat - bonus;
+  var wins = 6 - Math.max(0, need);
+  if (wins < 0) wins = 0;
+  if (wins > 6) wins = 6;
+  return wins / 6;
 };
 
 JH.resolveChoice = function (state, event, choiceId, battle) {
@@ -2045,7 +2064,7 @@ function applyProc(state, battle, skill, dmg) {
 JH.monsterMark = function (m) {
   if (!m) return "可战";
   if (m.tags.indexOf("boss") >= 0) return "头目";
-  if (m.tags.indexOf("elite") >= 0) return "机缘";
+  if (m.tags.indexOf("elite") >= 0) return "强敌·有机缘";
   if (m.tags.indexOf("poison") >= 0) return "带毒";
   if (m.tags.indexOf("cult") >= 0) return "邪气";
   if (m.tags.indexOf("soldier") >= 0) return "甲厚";
@@ -2122,19 +2141,20 @@ JH.playerStrike = function (state, battle, kind) {
     if (poisonAcc && poisonAcc.resist === "poison") pd = Math.round(pd * 0.6);
     state.hp -= pd;
     state.status.poison -= 1;
-    lines.push("毒劲发作，你的气血又掉了一截。");
+    lines.push("毒劲发作，你的气血又掉了一截。（-" + pd + "）");
     if (state.hp <= 0) return { lines: lines, ended: "lose" };
   }
   if (battle.bleed > 0) {
-    battle.hp -= 3 + battle.bleed;
+    var bleedDmg = 3 + battle.bleed;
+    battle.hp -= bleedDmg;
     battle.bleed -= 1;
-    lines.push(battle.name + "的伤口还在渗血。");
+    lines.push(battle.name + "的伤口还在渗血。（-" + bleedDmg + "）");
     if (battle.hp <= 0) return { lines: lines, ended: "win" };
   }
   if (battle.poison > 0) {
     battle.hp -= 4;
     battle.poison -= 1;
-    lines.push("蚀劲还在" + battle.name + "体内走。");
+    lines.push("蚀劲还在" + battle.name + "体内走。（-4）");
     if (battle.hp <= 0) return { lines: lines, ended: "win" };
   }
   var calm = JH.wornEffect && JH.wornEffect(state, "calm");
@@ -2152,9 +2172,9 @@ JH.playerStrike = function (state, battle, kind) {
     if (state.hp <= 0) return { lines: lines, ended: "lose" };
     return { lines: lines, ended: null };
   }
-  if (kind === "item") {
-    var id = bestItem(state);
-    if (!id) { lines.push("你摸了摸怀里，没有能用的药。"); return { lines: lines, ended: null }; }
+  if (kind === "item" || kind.indexOf("item:") === 0) {
+    var id = kind === "item" ? bestItem(state) : kind.slice(5);
+    if (!id || !JH.ITEMS[id] || JH.itemQty(state, id) <= 0) { lines.push("你摸了摸怀里，没有能用的药。"); return { lines: lines, ended: null }; }
     var used = JH.useItem(state, id, battle);
     lines.push(used.text);
     return { lines: lines, ended: state.hp <= 0 ? "lose" : null };
@@ -2255,7 +2275,7 @@ JH.playerStrike = function (state, battle, kind) {
     lines.push("蚀劲沾上了" + battle.name + "的伤口。");
   }
   var book = state.sect && JH.SECTS[state.sect] ? JH.SECTS[state.sect].logs : JH.WANDER_LOGS;
-  var mainLine = combatLine(state, (key === "skillHigh" && !(book.skillHigh || []).length) ? "skill" : key, battle.name, battle);
+  var mainLine = combatLine(state, (key === "skillHigh" && !(book.skillHigh || []).length) ? "skill" : key, battle.name, battle) + "（-" + dmg + "）";
   if (lines.length && lines[0].indexOf("兵刃不合") === 0) lines.splice(1, 0, mainLine);
   else lines.unshift(mainLine);
   if (skill) state.skills[skill.id].exp += 4;
@@ -2307,7 +2327,7 @@ JH.enemyStrike = function (state, battle) {
   if (styleTaken && styleTaken.taken) dmg = Math.max(1, Math.round(dmg * styleTaken.taken));
   if (styleTaken && styleTaken.coldHurt && state.status.cold) dmg += 2;
   state.hp -= dmg;
-  lines.push(combatLine(state, "hurt", battle.name, battle));
+  lines.push(combatLine(state, "hurt", battle.name, battle) + "（-" + dmg + "）");
   if (!battle.lingered && state.hp > 0 && state.hp < JH.maxHp(state) * 0.48) {
     var hardHit = (battle.level || 0) >= (state.level || 1) || (battle.tags || []).indexOf("elite") >= 0 || (battle.tags || []).indexOf("boss") >= 0 || (battle.tags || []).indexOf("chief") >= 0 || (battle.tags || []).indexOf("named") >= 0;
     if (hardHit && Math.random() < 0.34) {
@@ -2340,8 +2360,12 @@ JH.enemyStrike = function (state, battle) {
   return { lines: lines, ended: null };
 };
 
+JH.fleeChance = function (state, battle) {
+  return JH.clamp(0.36 + state.attrs.agi / 100 + state.prof.qing / 400 - battle.level * 0.02, 0.16, 0.88);
+};
+
 JH.tryFlee = function (state, battle) {
-  var c = JH.clamp(0.36 + state.attrs.agi / 100 + state.prof.qing / 400 - battle.level * 0.02, 0.16, 0.88);
+  var c = JH.fleeChance(state, battle);
   if (Math.random() < c) {
     return { ok: true, lines: ["你卖个破绽，抽身退出战圈。" + battle.name + "没有追上来。"] };
   }
@@ -2386,6 +2410,7 @@ JH.finishVictory = function (state, battle) {
   state.prof.weapon += 1;
   if (JH.hasTrait(state, "yao")) state.hp += 6;
   var levelLines = gainExp(state, exp);
+  var needNext = state.level < 40 ? JH.expNeed(state.level) - state.exp : 0;
   var drops = rollDrops(state, battle);
   if (questJade) {
     if (!state.flags) state.flags = {};
@@ -2398,6 +2423,7 @@ JH.finishVictory = function (state, battle) {
   var gearUid = null;
   var lines = [battle.name + "倒地不起。你收势而立，气息还没平。"];
   lines.push("经验 " + exp + "，潜能 " + potential + "，铜钱 " + copper + "。");
+  if (needNext > 0) lines.push("距下一级还差 " + needNext + " 经验。");
   if (drops.length) lines.push("获得：" + drops.map(function (id) { return JH.ITEMS[id].name; }).join("、") + "。");
   if (questJade) lines.push("山贼腰上的养气玉滚到你脚边。");
   if (gearDrop) {
@@ -2595,7 +2621,7 @@ JH.npcView = function (state, id) {
   if (npc.role === "inn") {
     return {
       title: "客栈",
-      text: "伙计指了指柜上的账：「住店 10 文，睡到清晨。气血若不到七成，会补到七成上下，内力也回来一点。热汤 18 文，人会缓得更透。吃饭也能把今日的坐数找回。」",
+      text: "伙计指了指柜上的账：「住店 10 文，睡到清晨。气血若不到七成，会补到七成上下，内力也回来一点。热汤 18 文，人会缓得更透，今日的坐数也回来了。」",
       actions: [{ id: "meal", label: "热汤（18文）" }, { id: "rest", label: "住店（10文）" }]
     };
   }
