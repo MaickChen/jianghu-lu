@@ -640,7 +640,7 @@ JH.EVENTS = JH.EVENTS || [];
   C({
     id: "c-sweet", phase: ["before", "mid"], placeTags: ["water", "forbid"], weight: 3, cooldown: 6,
     title: "她递来一小瓶",
-    text: ["苏青萝不知什么时候站到了战圈边上。", "她手里一支小瓶，笑着说：抹在刃上，这一架会短很多。", "瓶子里是什么，她不解释。"],
+    text: ["苏青萝不知什么时候站到了战圈边上。", "她递来一支小瓶：「抹在刃上，这一架会短很多。」", "瓶子里是什么，她绝口不解释。"],
     choices: [
       { id: "take", label: "抹上", outcomes: [
         O(60, ["刃上一凉。{foe}的动作很快就滞了。她看着你，像在看一件已经属于她的东西。"], { enemyHp: -18, rep: -1 }),

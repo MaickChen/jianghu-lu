@@ -44,7 +44,7 @@ JH.ITEMS = {
 
   "yao": { id: "yao", name: "金创药", kind: "use", desc: "敷上可止外伤，恢复气血。", use: { heal: 48 } },
   "qi": { id: "qi", name: "回气丹", kind: "use", desc: "一粒清苦，能把散掉的内力拢回来。", use: { mp: 34 } },
-  "liao": { id: "liao", name: "疗伤散", kind: "use", desc: "专治打下来的暗伤，能去掉伤势。", use: { heal: 18, clear: "injury" } },
+  "liao": { id: "liao", name: "疗伤散", kind: "use", desc: "药铺配的成药，敷上能把骨头里的暗伤化开。", use: { heal: 18, clear: "injury" } },
   "du": { id: "du", name: "解毒丸", kind: "use", desc: "苦得舌头发麻，可解常见毒。", use: { clear: "poison" } },
   "xiang": { id: "xiang", name: "静心香", kind: "use", desc: "燃一缕，可压走火。心性够，有时也能压住心魔。", use: { clear: "deviation", demon: true } },
   "dan": { id: "dan", name: "续命丹", kind: "use", desc: "珍稀丹药，能在重伤时拉回一口气。", use: { heal: 120 } },
