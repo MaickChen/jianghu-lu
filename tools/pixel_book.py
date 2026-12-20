@@ -924,24 +924,10 @@ def emit_stages():
 
 def main():
     import sys
-    cmd = sys.argv[1] if len(sys.argv) > 1 else "all"
-    if cmd in ("templates", "all"):
-        templates()
-    if cmd in ("town", "all"):
-        emit_places(["town", "clinic", "smith", "inn"])
-        emit_people(["yaopu"])
-        emit_items(["yao"])
-        badge("town").save("img/badges/town.png", 4)
-    if cmd in ("places", "all"):
-        emit_places()
-        emit_badges()
-    if cmd in ("cast", "all"):
-        emit_people()
-        emit_foes()
-        emit_items()
-    if cmd in ("stages", "all"):
-        emit_stages()
-    print("wrote", cmd)
+    # The shipped pictures are the dense redraw. This drawer only makes the first flat pass
+    # and would overwrite those files.
+    sys.stderr.write("pixel_book.py will not overwrite the redrawn book art.\n")
+    sys.exit(1)
 
 
 if __name__ == "__main__":
