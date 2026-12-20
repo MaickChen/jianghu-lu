@@ -12,8 +12,12 @@ var JH = globalThis.JH || (globalThis.JH = {});
   var ROOMS = { clinic: 1, smith: 1, inn: 1 };
 
   function picture(file) {
-    return "<img class=\"place-art\" alt=\"\" src=\"img/places/" + file + ".jpg\">";
+    return "<img class=\"place-art\" alt=\"\" src=\"img/places/" + file + ".png\">";
   }
+
+  JH.placeBadge = function (id) {
+    return "<img class=\"place-badge\" alt=\"\" src=\"img/badges/" + id + ".png\" onerror=\"this.remove()\">";
+  };
 
   JH.placeArt = function (id) {
     return picture(FILE[id] || "road");
