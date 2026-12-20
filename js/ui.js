@@ -1187,7 +1187,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
       title: "江湖总图",
       extra: "<div class=\"map-board\"><img alt=\"\" src=\"img/map/jianghu.png\">" + marks + "</div><div class=\"map-names\">" + names + "</div>",
       paragraphs: ["青石镇在中间。越往北越荒。这张图只用来看，赶路仍走原来的路口。"],
-      buttons: [{ id: "close", label: "收起" }]
+      buttons: [{ id: "close", label: "收起" }],
+      onAct: function () { hideModal(); }
     });
   }
 
