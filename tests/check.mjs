@@ -746,8 +746,8 @@ assert(JH.stageOf(0) === 1 && JH.stageOf(1) === 2 && JH.stageOf(2) === 3, "early
 assert(JH.stageOf(3) === 4 && JH.stageOf(4) === 5 && JH.stageOf(5) === 6, "later realms are their own looks");
 ["登堂", "破境", "宗师"].forEach((name) => {
   const stage = JH.STAGES.find((s) => s.name === name);
-  assert(stage && stage.img === "img/stage-" + stage.id + ".jpg", name + " has its own portrait");
-  assert(stage && stage.img !== "img/stage-3.jpg", name + " must not reuse 融会");
+  assert(stage && stage.img === "img/stage-" + stage.id + ".png", name + " has its own portrait");
+  assert(stage && stage.img !== "img/stage-3.png", name + " must not reuse 融会");
   assert(stage && fs.existsSync(path.join(root, stage.img)), name + " portrait file");
 });
 
@@ -776,7 +776,7 @@ JH.SECT_ORDER.forEach((id) => {
   const m = html.match(/src="(img\/people\/master-[a-z]+\.png)"/);
   assert(m && fs.existsSync(path.join(root, m[1])), "master portrait " + id);
 });
-assert(JH.npcArt("smith", {}).indexOf('src="img/places/smith.jpg"') >= 0 && JH.npcArt("yaopu", {}).indexOf('src="img/places/clinic.jpg"') >= 0, "shop portraits stand in the room");
+assert(JH.npcArt("smith", {}).indexOf('src="img/places/smith.png"') >= 0 && JH.npcArt("yaopu", {}).indexOf('src="img/places/clinic.png"') >= 0, "shop portraits stand in the room");
 assert(JH.npcArt("liushuang", {}).indexOf("place-art") < 0, "story portraits have no room frame");
 
 console.log(JSON.stringify({

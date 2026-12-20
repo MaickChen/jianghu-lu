@@ -152,7 +152,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
     var logs = notes.map(function (n) { return "<p>" + esc(n.text) + "</p>"; }).join("");
     var danger = (p.danger || 0) > state.realm ? "<p class=\"hint\">以你现在的境界，这里会很疼。</p>" : "";
     $("screen-world").innerHTML =
-      "<div class=\"scene\">" + (JH.placeArt ? JH.placeArt(state.place) : "") + "<p>" + esc(JH.placeDesc(state)) + "</p>" + danger + involved + "</div>" +
+      "<div class=\"scene\">" + (JH.placeBadge ? JH.placeBadge(state.place) : "") + (JH.placeArt ? JH.placeArt(state.place) : "") + "<p>" + esc(JH.placeDesc(state)) + "</p>" + danger + involved + "</div>" +
+      "<div class=\"btn-row map-btn\"><button class=\"btn btn-ghost\" type=\"button\" data-map=\"1\">总图</button></div>" +
       "<div class=\"section-label\">可 去</div><div class=\"exits\">" + exits + "</div>" +
       "<div class=\"section-label\">附 近</div><div class=\"list\">" + rows + "</div>" +
       (logs ? "<div class=\"section-label\">近 况</div><div class=\"log-mini\">" + logs + "</div>" : "");
@@ -1149,6 +1150,48 @@ var JH = globalThis.JH || (globalThis.JH = {});
     });
   }
 
+  var MAP_SPOTS = {
+    sanctum: [88, 10], forbid: [58, 18], fort: [118, 18], liehuo: [36, 26],
+    waste: [140, 28], ravine: [100, 32], duzhao: [156, 36], temple: [48, 40],
+    ferry: [128, 40], woods: [40, 50], valley: [108, 50], biyu: [148, 52],
+    youling: [22, 58], yunhe: [128, 60], forest: [52, 64], slope: [96, 62],
+    jianyue: [132, 68], chanwu: [70, 70], road: [108, 76], qingwei: [150, 78],
+    chanroad: [70, 80], path: [78, 90], backhill: [40, 96], town: [88, 102],
+    court: [62, 104], southroad: [90, 116], jinding: [90, 130]
+  };
+
+  function placeTitle(id) {
+    var p = JH.PLACES[id];
+    if (!p) return id;
+    return typeof p.name === "function" ? p.name() : p.name;
+  }
+
+  function mapVisible(id) {
+    if (id === "youling") return !!(state.flags && state.flags["found-youling"]);
+    if (id === "yunhe") return !!(state.flags && state.flags["found-yunhe"]);
+    return true;
+  }
+
+  function showMap() {
+    var marks = Object.keys(MAP_SPOTS).filter(mapVisible).map(function (id) {
+      var spot = MAP_SPOTS[id];
+      var left = ((spot[0] + 3) / 180) * 100;
+      var top = ((spot[1] + 6) / 148) * 100;
+      return "<span class=\"map-mark\" title=\"" + esc(placeTitle(id)) + "\" style=\"left:" + left + "%;top:" + top + "%\"><img alt=\"\" src=\"img/badges/" + id + ".png\"></span>";
+    }).join("");
+    var names = Object.keys(MAP_SPOTS).filter(mapVisible).map(function (id) {
+      return "<div class=\"map-name\"><img alt=\"\" src=\"img/badges/" + id + ".png\"><span>" + esc(placeTitle(id)) + "</span></div>";
+    }).join("");
+    showSheet({
+      kicker: "只看不走",
+      title: "江湖总图",
+      extra: "<div class=\"map-board\"><img alt=\"\" src=\"img/map/jianghu.png\">" + marks + "</div><div class=\"map-names\">" + names + "</div>",
+      paragraphs: ["青石镇在中间。越往北越荒。这张图只用来看，赶路仍走原来的路口。"],
+      buttons: [{ id: "close", label: "收起" }],
+      onAct: function () { hideModal(); }
+    });
+  }
+
   function showNpc(id) {
     var view = JH.npcView(state, id);
     var buttons = (view.actions || []).map(function (a, i) { return { id: a.id, label: a.label, primary: i === 0 }; });
@@ -1677,6 +1720,8 @@ var JH = globalThis.JH || (globalThis.JH = {});
       var tabBtn = e.target.closest(".tab");
       if (tabBtn && !$("battle").classList.contains("show")) { showTab(tabBtn.dataset.tab); return; }
 
+      var mapBtn = e.target.closest("[data-map]");
+      if (mapBtn) { showMap(); return; }
       var go = e.target.closest("[data-go]");
       if (go) {
         var moved = JH.travel(state, go.dataset.go);
